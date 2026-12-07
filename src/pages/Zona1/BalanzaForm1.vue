@@ -6,6 +6,15 @@
         :title="form.id ? `Registro de ${clientName}` : 'Registrar camión'"
         description="Alta rápida de ingreso, documentos, pesajes y aves."
       >
+        <template v-if="actualizacionSapPendiente || form.sapDte?.enviadoEn" #title-aside>
+          <span v-if="actualizacionSapPendiente" class="status-pill status-warning">
+            Actualización SAP pendiente
+            <template v-if="form.sapDte?.codigo"> · {{ form.sapDte.codigo }}</template>
+          </span>
+          <span v-else class="status-pill status-success"
+            >Enviado a SAP · {{ form.sapDte.codigo }}</span
+          >
+        </template>
         <template #actions
           ><button class="secondary-action" type="button" @click="goToList">
             <X :size="18" /> Cerrar
@@ -25,9 +34,10 @@
             </div>
             <div class="form-grid form-grid--dialog">
               <q-select
+                ref="brandSelector"
                 v-model="form.comercial.marcaComercialId"
                 :options="brandOptions"
-                :loading="cargandoMarcas"
+                :loading="cargandoMarcas || syncingBrands"
                 label="Marca comercial *"
                 outlined
                 dense
@@ -41,15 +51,24 @@
                   <button
                     class="select-add-action"
                     type="button"
-                    aria-label="Crear marca comercial"
-                    title="Crear marca comercial"
+                    aria-label="Actualizar marcas desde SAP"
+                    title="Actualizar marcas desde SAP"
+                    :disabled="cargandoMarcas || syncingBrands"
                     @mousedown.stop
-                    @click.stop="openCreateBrand"
+                    @click.stop="refreshSapBrands"
                   >
                     <Plus :size="18" />
                   </button>
                 </template>
               </q-select>
+              <div v-if="sapBrandError" class="field-span-2 brand-sync-error" role="status">
+                {{ sapBrandError }} Se muestra el último listado disponible.
+              </div>
+              <ProveedorPolloSelect
+                v-model="form.comercial.proveedorPollo"
+                :readonly="proveedorBloqueado"
+                class="field-control field-span-2"
+              />
             </div>
             <div class="form-grid form-grid-spaced">
               <q-input
@@ -59,8 +78,21 @@
                 dense
                 class="field-control"
               />
-              <q-input v-model="form.comercial.documentos.dte" label="Numero DTE" outlined dense class="field-control" />
-              <q-input v-model="form.comercial.documentos.remito" label="Remito" outlined dense class="field-control" />
+              <q-input
+                v-model="form.comercial.documentos.dte"
+                label="Numero DTE"
+                :readonly="dteBloqueado"
+                outlined
+                dense
+                class="field-control"
+              />
+              <q-input
+                v-model="form.comercial.documentos.remito"
+                label="Remito"
+                outlined
+                dense
+                class="field-control"
+              />
             </div>
           </section>
 
@@ -97,6 +129,15 @@
                 dense
                 class="field-control"
               />
+              <DateInput :model-value="fechaEgreso" label="Fecha de egreso" readonly />
+              <q-input
+                v-model="form.fechas.egreso.hora"
+                type="time"
+                label="Hora de egreso"
+                outlined
+                dense
+                class="field-control"
+              />
             </div>
           </section>
 
@@ -112,6 +153,9 @@
               <NonNegativeInput
                 v-model="form.pesos.origen.brutoKg"
                 label="Peso bruto granja"
+                :error="Boolean(errorBrutoGranja)"
+                :error-message="errorBrutoGranja"
+                hide-bottom-space
                 suffix="kg"
                 outlined
                 dense
@@ -138,6 +182,9 @@
               <NonNegativeInput
                 v-model="form.pesos.origen.taraKg"
                 label="Tara granja"
+                :error="Boolean(errorTaraGranja)"
+                :error-message="errorTaraGranja"
+                hide-bottom-space
                 suffix="kg"
                 outlined
                 dense
@@ -220,57 +267,19 @@
             type="submit"
             :disabled="cargando || guardando || !isStep1Complete"
           >
-            <Save :size="19" /> {{ form.id ? 'Guardar registro' : 'Crear camión' }}
+            <Save :size="19" />
+            {{
+              actualizacionSapPendiente
+                ? 'Guardar y reintentar SAP'
+                : form.id
+                  ? 'Guardar registro'
+                  : 'Crear camión'
+            }}
           </button>
         </footer>
       </q-form>
       <div v-if="error" class="feedback-toast feedback-toast--error">{{ error }}</div>
     </div>
-
-    <q-dialog v-model="createBrandOpen" persistent>
-      <q-card class="brand-dialog">
-        <q-card-section>
-          <div class="text-h6">Nueva marca comercial</div>
-          <div class="brand-dialog-description">
-            Se agregará al listado y quedará seleccionada para este ingreso.
-          </div>
-        </q-card-section>
-        <q-form @submit.prevent="createBrand">
-          <q-card-section class="q-pt-none brand-dialog-fields">
-            <q-input
-              v-model="brandForm.nombre"
-              label="Nombre *"
-              outlined
-              dense
-              autofocus
-              :rules="[(value) => !!value?.trim() || 'Campo obligatorio']"
-            />
-            <q-input
-              v-model="brandForm.codigo"
-              label="Código *"
-              outlined
-              dense
-              class="uppercase-field"
-              :rules="[(value) => !!value?.trim() || 'Campo obligatorio']"
-            />
-            <div v-if="brandError" class="brand-dialog-error" role="alert">{{ brandError }}</div>
-          </q-card-section>
-          <q-card-actions align="right">
-            <button
-              class="secondary-action"
-              type="button"
-              :disabled="creatingBrand"
-              @click="closeCreateBrand"
-            >
-              Cancelar
-            </button>
-            <button class="primary-action" type="submit" :disabled="creatingBrand">
-              <Save :size="18" /> {{ creatingBrand ? 'Guardando...' : 'Crear y seleccionar' }}
-            </button>
-          </q-card-actions>
-        </q-form>
-      </q-card>
-    </q-dialog>
   </q-page>
 </template>
 
@@ -279,9 +288,12 @@ import PageHeader from '@/components/PageHeader.vue'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Plus, Save, X } from '@lucide/vue'
+import DateInput from '@/components/DateInput.vue'
 import NonNegativeInput from '@/components/NonNegativeInput.vue'
+import ProveedorPolloSelect from '@/components/ProveedorPolloSelect.vue'
 import { useCamiones } from '@/composables/useCamiones'
 import { useMarcasComerciales } from '@/composables/useMarcasComerciales'
+import { listarCatalogoMarcasSap, sincronizarMarcasSap } from '@/api/marcasComerciales'
 import {
   calculateNet,
   calculateTruckMetrics,
@@ -289,33 +301,40 @@ import {
   formatBirds,
   formatKg,
 } from '@/utils/truckCalculations'
-import { emptyTruckForm } from '@/utils/balanza'
+import { emptyTruckForm, loteSenasaPorFecha } from '@/utils/balanza'
 
 const route = useRoute()
 const router = useRouter()
 const form = reactive(emptyTruckForm())
+form.comercial.loteSenasa = loteSenasaPorFecha(form.fechas.ingreso.fecha)
 const { obtenerCamion, crearCamion, actualizarCamion } = useCamiones()
-const {
-  marcas,
-  cargando: cargandoMarcas,
-  listarMarcasComerciales,
-  crearMarcaComercial,
-} = useMarcasComerciales()
+const { marcas, cargando: cargandoMarcas, listarMarcasComerciales } = useMarcasComerciales()
 const cargando = ref(Boolean(route.params.id))
 const guardando = ref(false)
 const error = ref('')
-const createBrandOpen = ref(false)
-const creatingBrand = ref(false)
-const brandError = ref('')
-const brandForm = reactive({ nombre: '', codigo: '' })
+const actualizacionSapPendiente = computed(() => Boolean(form.sapDte?.actualizacionPendiente))
+const proveedorBloqueado = ref(false)
+const dteBloqueado = ref(false)
+const brandSelector = ref(null)
+const syncingBrands = ref(false)
+const sapBrandError = ref('')
+const sapBrands = ref(null)
 
 onMounted(async () => {
   try {
     await listarMarcasComerciales()
+    void cargarCatalogoMarcas()
     if (!route.params.id) return
     const camion = await obtenerCamion(route.params.id)
     Object.assign(form, camion)
+    form.comercial.loteSenasa ||= loteSenasaPorFecha(form.fechas.ingreso.fecha)
+    form.fechas.egreso ||= {}
     form.comercial.marcaComercialId = camion.comercial?.marcaComercial?.id || ''
+    proveedorBloqueado.value = Boolean(camion.sapDte?.loteInterno)
+    dteBloqueado.value = Boolean(camion.sapDte?.numeroDteBloqueado)
+    form.comercial.proveedorPollo = proveedorBloqueado.value
+      ? { codigo: camion.sapDte.proveedorCodigo, nombre: camion.sapDte.proveedorNombre }
+      : (camion.comercial?.proveedorPollo ?? null)
   } catch (exception) {
     error.value = exception.message
     goToList()
@@ -324,6 +343,7 @@ onMounted(async () => {
   }
 })
 
+const fechaEgreso = computed(() => form.fechas.egreso?.fecha || form.fechas.ingreso.fecha)
 const formMetrics = computed(() => calculateTruckMetrics(form))
 watch(
   () => [form.pesos.faena.brutoKg, form.pesos.planta.taraKg],
@@ -332,19 +352,52 @@ watch(
   },
   { immediate: true },
 )
-const brandOptions = computed(() =>
-  marcas.value.map((marca) => ({
-    label: `${marca.nombre} (${marca.codigo || 'Sin código'})`,
+const sapBrandOptions = computed(() =>
+  (sapBrands.value || []).map((marca) => ({
+    label: `${marca.nombre} (${marca.codigoSap})`,
     value: marca.id,
   })),
 )
+const brandOptions = computed(() => {
+  const locales = marcas.value.map((marca) => ({
+    label: `${marca.nombre} (${marca.codigo || 'Sin código'})`,
+    value: marca.id,
+  }))
+  if (!sapBrands.value) return locales
+  const idActual = form.comercial.marcaComercialId
+  const actual = locales.find((marca) => marca.value === idActual)
+  return actual && !sapBrandOptions.value.some((marca) => marca.value === idActual)
+    ? [...sapBrandOptions.value, actual]
+    : sapBrandOptions.value
+})
 const clientName = computed(() => {
-  const marca = marcas.value.find((item) => item.id === form.comercial.marcaComercialId)
+  const id = form.comercial.marcaComercialId
+  const marca =
+    sapBrands.value?.find((item) => item.id === id) || marcas.value.find((item) => item.id === id)
   return marca?.nombre || ''
+})
+const requierePesosOrigen = computed(() => Boolean(form.comercial.documentos.dte?.trim()))
+const pesoOrigenValido = (peso) => Number.isInteger(peso) && peso > 0 && peso <= 9_999_999
+const errorBrutoGranja = computed(() =>
+  requierePesosOrigen.value && !pesoOrigenValido(form.pesos.origen.brutoKg)
+    ? 'Ingresá el peso bruto de granja en kilos enteros, entre 1 y 9.999.999.'
+    : '',
+)
+const errorTaraGranja = computed(() => {
+  if (!requierePesosOrigen.value) return ''
+  const { brutoKg, taraKg } = form.pesos.origen
+  if (!pesoOrigenValido(taraKg))
+    return 'Ingresá la tara de granja en kilos enteros, entre 1 y 9.999.999.'
+  if (taraKg >= brutoKg && !errorBrutoGranja.value) {
+    return 'La tara de granja debe ser menor que el peso bruto de granja.'
+  }
+  return ''
 })
 const formValidationMessage = computed(() => {
   if (!form.comercial.marcaComercialId) return 'Seleccioná una marca comercial.'
   if (!form.vehiculo.chasis?.trim()) return 'Ingresá la patente de chasis.'
+  if (errorBrutoGranja.value || errorTaraGranja.value)
+    return errorBrutoGranja.value || errorTaraGranja.value
   if (
     calculateNet(form.pesos.origen.brutoKg, form.pesos.origen.taraKg) <= 0 &&
     calculateNet(form.pesos.faena.brutoKg, form.pesos.planta.taraKg) <= 0 &&
@@ -357,16 +410,27 @@ const formValidationMessage = computed(() => {
 const isStep1Complete = computed(() => !formValidationMessage.value)
 
 async function saveTruck() {
-  if (!isStep1Complete.value) return
+  if (cargando.value || guardando.value || !isStep1Complete.value) return
 
   guardando.value = true
   error.value = ''
   try {
     const payload = { ...form, comercial: { ...form.comercial } }
     delete payload.comercial.marcaComercial
+    if (proveedorBloqueado.value) {
+      delete payload.comercial.proveedorPollo
+    }
     payload.aves = { ...form.aves, planta: Number(form.aves.planta || 0) }
-    if (form.id) await actualizarCamion(form.id, payload)
-    else await crearCamion(payload)
+    payload.fechas = {
+      ingreso: form.fechas.ingreso,
+      egreso: { fecha: fechaEgreso.value, hora: form.fechas.egreso.hora ?? '' },
+    }
+    const camion = form.id ? await actualizarCamion(form.id, payload) : await crearCamion(payload)
+    form.sapDte = camion.sapDte
+    if (camion.envioDte) {
+      error.value = `El ingreso se guardó. La actualización en SAP sigue pendiente. ${camion.envioDte.mensaje}`
+      return
+    }
     goToList()
   } catch (exception) {
     error.value = exception.message
@@ -375,31 +439,26 @@ async function saveTruck() {
   }
 }
 
-function openCreateBrand() {
-  Object.assign(brandForm, { nombre: '', codigo: '' })
-  brandError.value = ''
-  createBrandOpen.value = true
-}
-
-function closeCreateBrand() {
-  createBrandOpen.value = false
-}
-
-async function createBrand() {
-  const datos = { nombre: brandForm.nombre.trim(), codigo: brandForm.codigo.trim() }
-  if (!datos.nombre || !datos.codigo) return
-
-  creatingBrand.value = true
-  brandError.value = ''
+async function cargarCatalogoMarcas() {
   try {
-    const marca = await crearMarcaComercial(datos)
-    await listarMarcasComerciales()
-    form.comercial.marcaComercialId = marca.id
-    closeCreateBrand()
+    const catalogo = await listarCatalogoMarcasSap()
+    if (!syncingBrands.value && !sapBrands.value) sapBrands.value = catalogo
+  } catch {
+    // El listado general de marcas queda disponible si falla el catálogo.
+  }
+}
+
+async function refreshSapBrands() {
+  if (cargandoMarcas.value || syncingBrands.value) return
+  syncingBrands.value = true
+  sapBrandError.value = ''
+  try {
+    sapBrands.value = await sincronizarMarcasSap()
+    brandSelector.value?.showPopup()
   } catch (exception) {
-    brandError.value = exception.message
+    sapBrandError.value = exception.message
   } finally {
-    creatingBrand.value = false
+    syncingBrands.value = false
   }
 }
 
@@ -421,42 +480,4 @@ function birds(value) {
 }
 </script>
 
-<style scoped lang="scss">
-.select-add-action {
-  display: grid;
-  width: 28px;
-  height: 28px;
-  place-items: center;
-  border: 0;
-  border-radius: 6px;
-  background: var(--soft-red);
-  color: var(--brand);
-  cursor: pointer;
-}
-
-.select-add-action:hover,
-.select-add-action:focus-visible {
-  background: var(--brand);
-  color: white;
-}
-
-.brand-dialog {
-  width: min(440px, calc(100vw - 32px));
-}
-
-.brand-dialog-description {
-  margin-top: 4px;
-  color: var(--muted);
-  font-size: 0.875rem;
-}
-
-.brand-dialog-fields {
-  display: grid;
-  gap: 14px;
-}
-
-.brand-dialog-error {
-  color: var(--brand);
-  font-size: 0.875rem;
-}
-</style>
+<style scoped lang="scss" src="./BalanzaForm1.scss"></style>

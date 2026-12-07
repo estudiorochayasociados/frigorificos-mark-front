@@ -138,6 +138,7 @@ function openEdit(marca) {
 }
 
 async function saveBrand() {
+  if (saving.value) return
   const datos = { nombre: form.nombre.trim(), codigo: form.codigo.trim() }
   if (!datos.nombre || !datos.codigo) return
 
@@ -182,29 +183,4 @@ function showFeedback(message, type = 'success') {
 }
 </script>
 
-<style scoped lang="scss">
-.brand-avatar {
-  display: grid;
-  width: 36px;
-  height: 36px;
-  place-items: center;
-  border-radius: 10px;
-  background: var(--soft-red);
-  color: var(--brand);
-}
-
-.brand-dialog {
-  width: min(440px, calc(100vw - 32px));
-}
-
-.brand-dialog-fields {
-  display: grid;
-  gap: 14px;
-}
-
-.empty-state {
-  padding: 36px 20px;
-  color: var(--muted);
-  text-align: center;
-}
-</style>
+<style scoped lang="scss" src="./MarcasComercialesPage.scss"></style>

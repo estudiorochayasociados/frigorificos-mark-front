@@ -1,8 +1,15 @@
 <template>
   <q-page class="page-shell">
     <div v-if="!showOrderFormPage" class="page-content zone3-page">
-      <PageHeader title="Pedidos para expedición" description="Documentos que luego se preparan y asocian a una carga.">
-        <template #actions><button class="primary-action" type="button" @click="openOrderForm"><Plus :size="18" /> Nuevo pedido</button></template>
+      <PageHeader
+        title="Pedidos para expedición"
+        description="Documentos que luego se preparan y asocian a una carga."
+      >
+        <template #actions
+          ><button class="primary-action" type="button" @click="openOrderForm">
+            <Plus :size="18" /> Nuevo pedido
+          </button></template
+        >
       </PageHeader>
 
       <ResponsiveDataTable
@@ -13,40 +20,54 @@
         clickable
         @select="openOrderDetail"
       >
-          <template #desktop-body="props">
-            <q-tr :props="props" class="clickable-row" @click="openOrderDetail(props.row)">
-              <q-td key="document" :props="props"
-                ><strong>{{ props.row.documentType }} {{ props.row.documentNumber }}</strong></q-td
-              >
-              <q-td key="folio" :props="props">{{ props.row.folio || '-' }}</q-td>
-              <q-td key="client" :props="props">
-                <strong>{{ props.row.client }}</strong>
-                <small v-if="props.row.clientCode" class="client-code">
-                  ({{ props.row.clientCode }})
-                </small>
-              </q-td>
-              <q-td key="destination" :props="props">{{ props.row.destination || '-' }}</q-td>
-              <q-td key="status" :props="props">
-                <span :class="['status-pill', orderStatusClass(props.row)]">{{
-                  orderStatus(props.row)
-                }}</span>
-              </q-td>
-            </q-tr>
-          </template>
-          <template #mobile-leading><span class="document-icon"><ClipboardList :size="19" /></span></template>
-          <template #mobile-title="{ row }">{{ row.documentType }} {{ row.documentNumber }}</template>
-          <template #mobile-subtitle="{ row }">{{ row.client }}{{ row.clientCode ? ` (${row.clientCode})` : '' }}</template>
-          <template #mobile-status="{ row }"><span :class="['status-pill', orderStatusClass(row)]">{{ orderStatus(row) }}</span></template>
-          <template #empty><div class="zone3-empty">
-          <ClipboardList :size="36" />
-          <strong>No hay pedidos para mostrar</strong>
-          <span>Registra un pedido para iniciar el circuito de expedición.</span>
-          </div></template>
+        <template #desktop-body="props">
+          <q-tr :props="props" class="clickable-row" @click="openOrderDetail(props.row)">
+            <q-td key="document" :props="props"
+              ><strong>{{ props.row.documentType }} {{ props.row.documentNumber }}</strong></q-td
+            >
+            <q-td key="folio" :props="props">{{ props.row.folio || '-' }}</q-td>
+            <q-td key="client" :props="props">
+              <strong>{{ props.row.client }}</strong>
+              <small v-if="props.row.clientCode" class="client-code">
+                ({{ props.row.clientCode }})
+              </small>
+            </q-td>
+            <q-td key="destination" :props="props">{{ props.row.destination || '-' }}</q-td>
+            <q-td key="status" :props="props">
+              <span :class="['status-pill', orderStatusClass(props.row)]">{{
+                orderStatus(props.row)
+              }}</span>
+            </q-td>
+          </q-tr>
+        </template>
+        <template #mobile-leading
+          ><span class="document-icon"><ClipboardList :size="19" /></span
+        ></template>
+        <template #mobile-title="{ row }">{{ row.documentType }} {{ row.documentNumber }}</template>
+        <template #mobile-subtitle="{ row }"
+          >{{ row.client }}{{ row.clientCode ? ` (${row.clientCode})` : '' }}</template
+        >
+        <template #mobile-status="{ row }"
+          ><span :class="['status-pill', orderStatusClass(row)]">{{
+            orderStatus(row)
+          }}</span></template
+        >
+        <template #empty
+          ><div class="zone3-empty">
+            <ClipboardList :size="36" />
+            <strong>No hay pedidos para mostrar</strong>
+            <span>Registra un pedido para iniciar el circuito de expedición.</span>
+          </div></template
+        >
       </ResponsiveDataTable>
     </div>
 
     <div v-else class="page-content page-content--form zone3-page">
-      <PageHeader class="order-form-header" title="Nuevo pedido de expedición" description="Referencia documental para Expedición." />
+      <PageHeader
+        class="order-form-header"
+        title="Nuevo pedido de expedición"
+        description="Referencia documental para Expedición."
+      />
 
       <q-form class="balanza-form" @submit.prevent="saveOrder">
         <div class="balanza-form-body">
@@ -189,7 +210,12 @@
               <span class="dialog-subtitle">Detalle del pedido de expedición.</span>
             </div>
           </div>
-          <button class="icon-action" type="button" aria-label="Cerrar detalle" @click="orderDetailDialog = false">
+          <button
+            class="icon-action"
+            type="button"
+            aria-label="Cerrar detalle"
+            @click="orderDetailDialog = false"
+          >
             <X :size="20" />
           </button>
         </header>

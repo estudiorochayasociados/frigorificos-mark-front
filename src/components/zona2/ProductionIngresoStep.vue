@@ -21,7 +21,7 @@
               'raw-material-table-row',
               { 'raw-material-table-row--active': isTruckActionOpen(truck) },
             ]"
-            @click="!readonly && toggleTruckActions(truck)"
+            @click="!readonly && !truck.origenSap && toggleTruckActions(truck)"
           >
             <span data-label="Orden">{{ truckUseOrder(truck.id) }}</span>
             <div class="truck-cell">
@@ -32,10 +32,32 @@
             <span data-label="Vía" :class="['status-pill', truckClassificationClass(truck)]">
               {{ truckClassificationLabel(truck) }}
             </span>
-            <span data-label="Estado" :class="['status-pill', truckStatusClass(truck)]">
-              {{ truckStatusLabel(truck) }}
-            </span>
-            <span data-label="Lote">{{ truck.comercial?.loteSenasa || '-' }}</span>
+            <div data-label="Estado" class="column items-start">
+              <span :class="['status-pill', truckStatusClass(truck)]">{{
+                truckStatusLabel(truck)
+              }}</span>
+              <small
+                v-if="estadoSap[truck.id]"
+                :title="estadoSap[truck.id].message"
+                :class="estadoSap[truck.id].status === 'verificado' ? 'text-positive' : ''"
+              >
+                {{ etiquetasSap[estadoSap[truck.id].status] }}
+                <template v-if="estadoSap[truck.id].docNum">
+                  · {{ estadoSap[truck.id].docNum }}</template
+                >
+              </small>
+            </div>
+            <div data-label="Lote" class="column items-start">
+              <span>{{
+                estadoSap[truck.id]?.lot ||
+                truck.sapDte?.loteInterno ||
+                truck.comercial?.loteSenasa ||
+                '-'
+              }}</span>
+              <small v-if="truck.sapDte?.loteInterno && truck.comercial?.loteSenasa">
+                SENASA {{ truck.comercial.loteSenasa }}
+              </small>
+            </div>
             <span data-label="Aves origen">{{ number(truck.aves?.origen) }}</span>
             <span data-label="Aves planta">{{ number(birdsFor(truck)) }}</span>
             <span data-label="Neto granja">{{ kg(metricsFor(truck).netoGranja) }}</span>
@@ -56,6 +78,14 @@
               <button type="button" @click.stop="editTruck(truck, 2)">
                 <ClipboardCheck :size="16" /> Cargar faena
               </button>
+              <button
+                v-if="truckClassificationKey(truck) === 'blanco' && truck.sapDte?.enviadoEn"
+                type="button"
+                @click.stop="editTruck(truck, 'remito')"
+              >
+                <FileText :size="16" /> Remito de compra
+              </button>
+              <small v-if="estadoSap[truck.id]?.message">{{ estadoSap[truck.id].message }}</small>
             </div>
           </div>
         </template>
@@ -92,8 +122,17 @@
         </div>
       </dl>
     </div>
-    <div v-if="!readonly" class="production-stage-actions">
-      <button class="primary-action" type="button" @click="$emit('confirm')">
+    <p v-if="errorSap" class="text-negative q-mt-sm" role="alert">{{ errorSap }}</p>
+    <div class="production-stage-actions">
+      <button
+        class="secondary-action"
+        type="button"
+        :disabled="consultandoSap"
+        @click="consultarRecepciones"
+      >
+        {{ consultandoSap ? 'Consultando SAP…' : 'Verificar remitos en SAP' }}
+      </button>
+      <button v-if="!readonly" class="primary-action" type="button" @click="$emit('confirm')">
         Continuar <ArrowRight :size="17" />
       </button>
     </div>
@@ -101,10 +140,12 @@
 </template>
 
 <script setup>
-import { ArrowRight, ClipboardCheck, Pencil, Truck } from '@lucide/vue'
-import { computed, ref } from 'vue'
+import { ArrowRight, ClipboardCheck, FileText, Pencil, Truck } from '@lucide/vue'
+import { computed, onScopeDispose, ref, watch } from 'vue'
+import { verificarIngresoSap } from '@/api/producciones'
 import {
   truckClassificationClass,
+  truckClassificationKey,
   truckClassificationLabel,
   truckStatusClass,
   truckStatusLabel,
@@ -114,6 +155,7 @@ import { calculateTruckMetrics, formatKg } from '@/utils/truckCalculations'
 const emit = defineEmits(['confirm', 'edit-truck'])
 const expandedTruckId = ref('')
 const props = defineProps({
+  productionId: { type: String, required: true },
   activeTrucks: { type: Array, required: true },
   activeTotals: { type: Object, required: true },
   readonly: { type: Boolean, default: false },
@@ -123,6 +165,49 @@ const props = defineProps({
   availableForTruck: { type: Function, required: true },
   truckUseOrder: { type: Function, required: true },
 })
+const estadoSap = ref({})
+const consultandoSap = ref(false)
+const errorSap = ref('')
+let consulta
+const etiquetasSap = {
+  via_2: 'Vía 2',
+  dte_pendiente: 'DTE pendiente',
+  remito_pendiente: 'Remito pendiente',
+  inconsistente: 'Revisar en SAP',
+  verificado: 'Remito verificado',
+  no_disponible: 'Sin verificar',
+}
+
+async function consultarRecepciones() {
+  consulta?.abort()
+  const actual = new AbortController()
+  consulta = actual
+  errorSap.value = ''
+  consultandoSap.value = true
+  try {
+    const resultado = await verificarIngresoSap(props.productionId, actual.signal)
+    if (!actual.signal.aborted) {
+      estadoSap.value = Object.fromEntries(resultado.map((item) => [item.truckId, item]))
+    }
+  } catch (error) {
+    if (!actual.signal.aborted) {
+      estadoSap.value = {}
+      errorSap.value = error.message
+    }
+  } finally {
+    if (!actual.signal.aborted) consultandoSap.value = false
+  }
+}
+
+watch(
+  () => props.productionId,
+  () => {
+    estadoSap.value = {}
+    void consultarRecepciones()
+  },
+  { immediate: true },
+)
+onScopeDispose(() => consulta?.abort())
 
 const tableTotals = computed(() =>
   props.activeTrucks.reduce(

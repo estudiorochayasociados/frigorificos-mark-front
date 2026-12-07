@@ -2,7 +2,10 @@
   <q-page class="page-shell">
     <div v-if="!showLoadFormPage" class="page-content zone3-page">
       <template v-if="!activeLoad">
-        <PageHeader title="Repartos" description="Repartos definidos por Comercial/Logística para preparar y despachar.">
+        <PageHeader
+          title="Repartos"
+          description="Repartos definidos por Comercial/Logística para preparar y despachar."
+        >
           <template #actions>
             <button
               class="primary-action"
@@ -23,45 +26,53 @@
           clickable
           @select="openLoad"
         >
-            <template #desktop-body="props">
-              <q-tr :props="props" @click="openLoad(props.row)">
-                <q-td key="code" :props="props"
-                  ><strong>{{ repartoNumber(props.row) }}</strong></q-td
-                >
-                <q-td key="plate" :props="props">{{ props.row.plate || '-' }}</q-td>
-                <q-td key="destination" :props="props">{{
-                  loadDestinations(props.row).join(' / ') || '-'
-                }}</q-td>
-                <q-td key="clients" :props="props">{{ loadClients(props.row).length }}</q-td>
-                <q-td key="boxes" :props="props"
-                  ><strong>{{ number(loadRequestedBoxes(props.row)) }}</strong></q-td
-                >
-                <q-td key="status" :props="props"
-                  ><span :class="['status-pill', loadStatusClass(props.row.status)]">{{
-                    loadStatusLabel(props.row.status)
-                  }}</span></q-td
-                >
-              </q-tr>
-            </template>
-            <template #mobile-leading><span class="document-icon"><Truck :size="19" /></span></template>
-            <template #mobile-title="{ row }">{{ repartoNumber(row) }}</template>
-            <template #mobile-subtitle="{ row }">{{ row.plate || 'Sin patente' }}</template>
-            <template #mobile-status="{ row }"><span :class="['status-pill', loadStatusClass(row.status)]">{{ loadStatusLabel(row.status) }}</span></template>
-            <template #empty><div class="zone3-empty">
-            <Truck :size="36" /><strong>Sin repartos pendientes</strong>
-            <span v-if="pendingOrders.length"
-              >Crea un nuevo reparto con los pedidos pendientes.</span
-            >
-            <span v-else>Primero crea un pedido para poder armar un reparto.</span>
-            <button
-              v-if="!pendingOrders.length"
-              class="secondary-action"
-              type="button"
-              @click="openOrderForm"
-            >
-              <ClipboardList :size="16" /> Crear pedido
-            </button>
-            </div></template>
+          <template #desktop-body="props">
+            <q-tr :props="props" @click="openLoad(props.row)">
+              <q-td key="code" :props="props"
+                ><strong>{{ repartoNumber(props.row) }}</strong></q-td
+              >
+              <q-td key="plate" :props="props">{{ props.row.plate || '-' }}</q-td>
+              <q-td key="destination" :props="props">{{
+                loadDestinations(props.row).join(' / ') || '-'
+              }}</q-td>
+              <q-td key="clients" :props="props">{{ loadClients(props.row).length }}</q-td>
+              <q-td key="boxes" :props="props"
+                ><strong>{{ number(loadRequestedBoxes(props.row)) }}</strong></q-td
+              >
+              <q-td key="status" :props="props"
+                ><span :class="['status-pill', loadStatusClass(props.row.status)]">{{
+                  loadStatusLabel(props.row.status)
+                }}</span></q-td
+              >
+            </q-tr>
+          </template>
+          <template #mobile-leading
+            ><span class="document-icon"><Truck :size="19" /></span
+          ></template>
+          <template #mobile-title="{ row }">{{ repartoNumber(row) }}</template>
+          <template #mobile-subtitle="{ row }">{{ row.plate || 'Sin patente' }}</template>
+          <template #mobile-status="{ row }"
+            ><span :class="['status-pill', loadStatusClass(row.status)]">{{
+              loadStatusLabel(row.status)
+            }}</span></template
+          >
+          <template #empty
+            ><div class="zone3-empty">
+              <Truck :size="36" /><strong>Sin repartos pendientes</strong>
+              <span v-if="pendingOrders.length"
+                >Crea un nuevo reparto con los pedidos pendientes.</span
+              >
+              <span v-else>Primero crea un pedido para poder armar un reparto.</span>
+              <button
+                v-if="!pendingOrders.length"
+                class="secondary-action"
+                type="button"
+                @click="openOrderForm"
+              >
+                <ClipboardList :size="16" /> Crear pedido
+              </button>
+            </div></template
+          >
         </ResponsiveDataTable>
       </template>
 
@@ -304,7 +315,11 @@
     </div>
 
     <div v-else class="page-content page-content--form zone3-page">
-      <PageHeader class="order-form-header" title="Nuevo reparto" description="Agrupa pedidos en un mismo reparto." />
+      <PageHeader
+        class="order-form-header"
+        title="Nuevo reparto"
+        description="Agrupa pedidos en un mismo reparto."
+      />
       <q-form class="balanza-form" @submit.prevent="createLoad">
         <div class="balanza-form-body balanza-form-body--two-cols load-form-grid">
           <section class="form-section load-transport-section">
@@ -426,7 +441,9 @@
                 </div>
                 <div class="load-build-bar">
                   <span>Ocupación estimada</span>
-                  <div><span :style="{ width: `${loadWeightPercent}%` }"></span></div>
+                  <div>
+                    <span :style="{ '--load-weight-percent': `${loadWeightPercent}%` }"></span>
+                  </div>
                   <strong>
                     {{ number(loadFormWeightKg) }} / {{ number(loadForm.capacityKg) }} kg
                   </strong>

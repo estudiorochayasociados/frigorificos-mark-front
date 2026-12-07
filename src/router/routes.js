@@ -30,6 +30,11 @@ const routes = [
         name: 'balanza-form2',
         component: () => import('@/pages/Zona1/BalanzaForm2.vue'),
       },
+      {
+        path: 'balanza/remito/:id',
+        name: 'balanza-remito',
+        component: () => import('@/pages/Zona1/BalanzaRemitoPage.vue'),
+      },
       { path: 'produccion', component: () => import('@/pages/Zona2/ProduccionPage.vue') },
       {
         path: 'produccion/balance',

@@ -21,7 +21,13 @@
         >
       </section>
 
+      <p v-if="cargando" role="status">Cargando camiones…</p>
+      <p v-else-if="listError" role="alert">
+        {{ listError }}
+        <button class="secondary-action" type="button" @click="loadTrucks">Reintentar</button>
+      </p>
       <ResponsiveDataTable
+        v-else
         :rows="orderedTrucks"
         :columns="columns"
         :mobile-fields="truckCardFields"
@@ -31,13 +37,16 @@
         <template #desktop-body="props">
           <q-tr
             :props="props"
+            class="truck-order-row"
             :class="{
               'dragging-row': draggedTruckId === props.row.id,
+              [`truck-drop-${dropTarget?.side}`]: dropTarget?.id === props.row.id,
               'selected-action-row': isTruckActionOpen(props.row),
             }"
             @click="openTruckAction(props.row)"
-            @dragover.prevent
-            @drop="dropTruck(props.row)"
+            @dragover="previewTruckDrop(props.row, $event)"
+            @dragleave="leaveTruckDrop(props.row, $event)"
+            @drop.prevent="dropTruck(props.row)"
           >
             <q-td key="productionOrder" :props="props" class="order-cell" @click.stop>
               <span
@@ -70,15 +79,47 @@
             </q-td>
             <q-td key="date" :props="props">{{ truckDate(props.row) }}</q-td>
             <q-td key="status" :props="props">
-              <span :class="['status-pill', truckStatusClass(props.row)]">
-                {{ truckStatusLabel(props.row) }}
+              <span class="row inline items-center no-wrap q-gutter-x-xs">
+                <span :class="['status-pill', truckStatusClass(props.row)]">
+                  {{ truckStatusLabel(props.row) }}
+                </span>
+                <span
+                  v-if="truckSapAlert(props.row)"
+                  class="status-pill status-warning"
+                  role="img"
+                  :aria-label="truckSapAlert(props.row)"
+                >
+                  <TriangleAlert :size="14" />
+                  <q-tooltip>{{ truckSapAlert(props.row) }}</q-tooltip>
+                </span>
               </span>
             </q-td>
             <q-td key="actions" :props="props" class="actions-cell" @click.stop>
-              <button class="table-icon-action" type="button" @click="deleteTruck(props.row)">
-                <Trash2 :size="16" />
-                Eliminar
-              </button>
+              <div class="row inline items-center no-wrap">
+                <router-link
+                  v-if="tieneAccesoRemito(props.row) && props.row.sapRemito?.vinculadoEn"
+                  class="status-pill balanza-remito-link bg-positive text-white q-mr-sm"
+                  :to="rutaRemito(props.row)"
+                  @click.stop
+                >
+                  {{ rotuloRemito(props.row) }}
+                </router-link>
+                <q-btn
+                  v-else-if="tieneAccesoRemito(props.row)"
+                  class="q-mr-sm q-px-sm"
+                  color="primary"
+                  unelevated
+                  dense
+                  no-caps
+                  :label="rotuloRemito(props.row)"
+                  :to="rutaRemito(props.row)"
+                  @click.stop
+                />
+                <button class="table-icon-action" type="button" @click="deleteTruck(props.row)">
+                  <Trash2 :size="16" />
+                  Eliminar
+                </button>
+              </div>
             </q-td>
           </q-tr>
           <q-tr v-if="isTruckActionOpen(props.row)" :props="props" class="truck-action-row">
@@ -98,12 +139,46 @@
         <template #mobile-leading
           ><span class="truck-avatar"><Truck :size="20" /></span
         ></template>
-        <template #mobile-title="{ row }">{{ row.comercial?.marcaComercial?.nombre || '-' }}</template>
-        <template #mobile-subtitle="{ row }">{{ row.vehiculo?.chasis }} / {{ row.vehiculo?.acoplado || '-' }}</template>
+        <template #mobile-title="{ row }">{{
+          row.comercial?.marcaComercial?.nombre || '-'
+        }}</template>
+        <template #mobile-subtitle="{ row }"
+          >{{ row.vehiculo?.chasis }} / {{ row.vehiculo?.acoplado || '-' }}</template
+        >
         <template #mobile-status="{ row }">
-          <span :class="['status-pill', truckStatusClass(row)]">{{ truckStatusLabel(row) }}</span>
+          <span class="row inline items-center no-wrap q-gutter-x-xs">
+            <span :class="['status-pill', truckStatusClass(row)]">{{ truckStatusLabel(row) }}</span>
+            <span
+              v-if="truckSapAlert(row)"
+              class="status-pill status-warning"
+              role="img"
+              :aria-label="truckSapAlert(row)"
+            >
+              <TriangleAlert :size="14" />
+              <q-tooltip>{{ truckSapAlert(row) }}</q-tooltip>
+            </span>
+          </span>
         </template>
         <template #mobile-actions="{ row }">
+          <router-link
+            v-if="tieneAccesoRemito(row) && row.sapRemito?.vinculadoEn"
+            class="status-pill balanza-remito-link bg-positive text-white self-center"
+            :to="rutaRemito(row)"
+            @keydown.stop
+            @click.stop
+          >
+            {{ rotuloRemito(row) }}
+          </router-link>
+          <q-btn
+            v-else-if="tieneAccesoRemito(row)"
+            color="primary"
+            unelevated
+            no-caps
+            :label="rotuloRemito(row)"
+            :to="rutaRemito(row)"
+            @keydown.stop
+            @click.stop
+          />
           <template v-if="isTruckActionOpen(row)">
             <button type="button" @click="goToTruckEntry(row)">
               <Pencil :size="16" /> Modificar
@@ -112,25 +187,29 @@
               <ClipboardCheck :size="16" /> Faena
             </button>
           </template>
-          <button
-            type="button"
-            aria-label="Subir en el orden de producción"
-            :disabled="!canReorder || productionOrderForTruck(row) === 1"
-            @click="moveTruck(row, -1)"
-          >
-            <ArrowUp :size="16" />
-          </button>
-          <button
-            type="button"
-            aria-label="Bajar en el orden de producción"
-            :disabled="!canReorder || productionOrderForTruck(row) === orderedTrucks.length"
-            @click="moveTruck(row, 1)"
-          >
-            <ArrowDown :size="16" />
-          </button>
-          <button class="danger" type="button" @click="deleteTruck(row)">
-            <Trash2 :size="16" /> Eliminar
-          </button>
+          <div class="balanza-card-actions" @keydown.stop>
+            <button
+              class="table-icon-action"
+              type="button"
+              aria-label="Subir en el orden de producción"
+              :disabled="!canReorder || productionOrderForTruck(row) === 1"
+              @click="moveTruck(row, -1)"
+            >
+              <ArrowUp :size="16" />
+            </button>
+            <button
+              class="table-icon-action"
+              type="button"
+              aria-label="Bajar en el orden de producción"
+              :disabled="!canReorder || productionOrderForTruck(row) === orderedTrucks.length"
+              @click="moveTruck(row, 1)"
+            >
+              <ArrowDown :size="16" />
+            </button>
+            <button class="table-icon-action" type="button" @click="deleteTruck(row)">
+              <Trash2 :size="16" /> Eliminar
+            </button>
+          </div>
         </template>
       </ResponsiveDataTable>
     </div>
@@ -142,7 +221,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Dialog } from 'quasar'
 import {
@@ -154,6 +233,7 @@ import {
   Pencil,
   Plus,
   Trash2,
+  TriangleAlert,
   Truck,
 } from '@lucide/vue'
 import PageHeader from '@/components/PageHeader.vue'
@@ -165,8 +245,10 @@ import {
   compareProductionOrder,
   productionOrderFor,
   truckClassificationClass,
+  truckClassificationKey,
   truckClassificationLabel,
   truckDate,
+  truckSapAlert,
   truckStatusClass,
   truckStatusLabel,
 } from '@/utils/balanza'
@@ -177,20 +259,40 @@ const today = todayIsoDate()
 const dateRange = reactive(dateRangeFromQuery(route.query, today))
 const {
   camiones,
+  cargando,
+  error: listError,
+  cancelarListado,
   listarCamiones,
   eliminarCamion: eliminarCamionApi,
   ordenarCamiones,
 } = useCamiones()
 const trucks = camiones
 const draggedTruckId = ref(null)
+const dropTarget = ref(null)
 const feedback = reactive({ message: '', type: 'success' })
 const selectedTruckId = ref('')
 const dateRangeValid = computed(() => isValidDateRange(dateRange.desde, dateRange.hasta))
-const canReorder = computed(() => dateRangeValid.value && dateRange.desde === dateRange.hasta)
+const canReorder = computed(
+  () =>
+    dateRangeValid.value &&
+    !cargando.value &&
+    !listError.value &&
+    dateRange.desde === dateRange.hasta,
+)
 
 const columns = [
-  { name: 'productionOrder', label: 'Orden', field: (row) => row.operacion?.ordenProduccion, align: 'left' },
-  { name: 'marcaComercial', label: 'Marca comercial', field: (row) => row.comercial?.marcaComercial, align: 'left' },
+  {
+    name: 'productionOrder',
+    label: 'Orden',
+    field: (row) => row.operacion?.ordenProduccion,
+    align: 'left',
+  },
+  {
+    name: 'marcaComercial',
+    label: 'Marca comercial',
+    field: (row) => row.comercial?.marcaComercial,
+    align: 'left',
+  },
   { name: 'patentes', label: 'Patentes', field: (row) => row.vehiculo?.chasis, align: 'left' },
   { name: 'classification', label: 'Vía', field: 'classification', align: 'left' },
   { name: 'date', label: 'Fecha de entrada', field: (row) => truckDate(row), align: 'left' },
@@ -206,31 +308,32 @@ const truckCardFields = [
   { label: 'DTE', value: (truck) => truck.comercial?.documentos?.dte || 'Sin DTE' },
 ]
 
-onMounted(async () => {
+async function loadTrucks() {
   try {
     await listarCamiones(dateRange)
+    return true
   } catch (error) {
-    showFeedback(error.message, 'error')
+    if (error.name !== 'AbortError' && !listError.value) showFeedback(error.message, 'error')
+    return false
   }
-})
+}
 
 watch(
   () => [dateRange.desde, dateRange.hasta],
-  async (range, previousRange) => {
-    if (range.join('|') === previousRange.join('|') || !dateRangeValid.value) return
-    try {
-      await listarCamiones(dateRange)
-      await router.replace({
-        path: '/balanza',
-        query:
-          dateRange.desde === today && dateRange.hasta === today
-            ? {}
-            : { desde: dateRange.desde, hasta: dateRange.hasta },
-      })
-    } catch (error) {
-      showFeedback(error.message, 'error')
+  async ([desde, hasta], previousRange) => {
+    if (!dateRangeValid.value || route.path !== '/balanza') {
+      cancelarListado()
+      return
     }
+    const loaded = await loadTrucks()
+    if (!loaded || !previousRange?.length || route.path !== '/balanza') return
+    if (dateRange.desde !== desde || dateRange.hasta !== hasta) return
+    await router.replace({
+      path: '/balanza',
+      query: desde === today && hasta === today ? {} : { desde, hasta },
+    })
   },
+  { immediate: true },
 )
 
 watch(
@@ -272,6 +375,23 @@ function goToTruckFaena(truck) {
   router.push({ name: 'balanza-form2', params: { id: String(truck.id) } })
 }
 
+function tieneAccesoRemito(truck) {
+  return truckClassificationKey(truck) === 'blanco' && Boolean(truck.sapDte?.enviadoEn)
+}
+
+function rotuloRemito(truck) {
+  if (truck.sapRemito?.vinculadoEn) return `Remito SAP · ${truck.sapRemito.docNum}`
+  return truck.sapRemito?.recepcionConfirmadaEn ? 'Reintentar remito' : 'Generar remito de compra'
+}
+
+function rutaRemito(truck) {
+  return {
+    name: 'balanza-remito',
+    params: { id: String(truck.id) },
+    query: { desde: dateRange.desde, hasta: dateRange.hasta },
+  }
+}
+
 function deleteTruck(truck) {
   Dialog.create({
     title: 'Eliminar camión',
@@ -305,20 +425,45 @@ function deleteTruck(truck) {
 
 function startTruckDrag(truck, event) {
   if (!canReorder.value) return
+  dropTarget.value = null
   draggedTruckId.value = truck.id
   event.dataTransfer.effectAllowed = 'move'
   event.dataTransfer.setData('text/plain', truck.id)
 }
 
+function previewTruckDrop(truck, event) {
+  const draggedId = draggedTruckId.value
+  if (!canReorder.value || !draggedId || draggedId === truck.id) {
+    dropTarget.value = null
+    return
+  }
+  event.preventDefault()
+  event.dataTransfer.dropEffect = 'move'
+  if (dropTarget.value?.id === truck.id) return
+
+  const rows = orderedTrucks.value
+  const from = rows.findIndex((row) => row.id === draggedId)
+  const to = rows.findIndex((row) => row.id === truck.id)
+  dropTarget.value =
+    from < 0 || to < 0 ? null : { id: truck.id, side: from < to ? 'after' : 'before' }
+}
+
+function leaveTruckDrop(truck, event) {
+  if (dropTarget.value?.id === truck.id && !event.currentTarget.contains(event.relatedTarget)) {
+    dropTarget.value = null
+  }
+}
+
 async function dropTruck(targetTruck) {
   if (!canReorder.value) return endTruckDrag()
   const draggedId = draggedTruckId.value
-  if (!draggedId || draggedId === targetTruck.id) return endTruckDrag()
+  endTruckDrag()
+  if (!draggedId || draggedId === targetTruck.id) return
 
   const reorderedTrucks = [...orderedTrucks.value]
   const fromIndex = reorderedTrucks.findIndex((truck) => truck.id === draggedId)
   const toIndex = reorderedTrucks.findIndex((truck) => truck.id === targetTruck.id)
-  if (fromIndex < 0 || toIndex < 0) return endTruckDrag()
+  if (fromIndex < 0 || toIndex < 0) return
 
   const [draggedTruck] = reorderedTrucks.splice(fromIndex, 1)
   reorderedTrucks.splice(toIndex, 0, draggedTruck)
@@ -334,13 +479,13 @@ async function dropTruck(targetTruck) {
     )
   } catch (error) {
     showFeedback(error.message, 'error')
-    await listarCamiones(dateRange)
+    if (dateRangeValid.value) await loadTrucks()
   }
-  endTruckDrag()
 }
 
 function endTruckDrag() {
   draggedTruckId.value = null
+  dropTarget.value = null
 }
 
 async function moveTruck(truck, offset) {
@@ -363,7 +508,7 @@ async function moveTruck(truck, offset) {
     )
   } catch (error) {
     showFeedback(error.message, 'error')
-    await listarCamiones(dateRange)
+    if (dateRangeValid.value) await loadTrucks()
   }
 }
 

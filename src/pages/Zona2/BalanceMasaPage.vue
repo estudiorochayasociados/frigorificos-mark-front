@@ -1,456 +1,272 @@
 <template>
   <q-page class="page-shell">
-    <div
-      v-if="showHistoryDetailPage && historyDetail"
-      class="page-content production-page page-content--narrow"
-    >
-      <section class="production-history-dialog page-panel">
-        <header class="dialog-header">
-          <div class="dialog-title-wrap">
-            <span class="dialog-icon"><History :size="20" /></span>
-            <div class="dialog-heading">
-              <h2 class="dialog-title">{{ historyDetail.brand }}</h2>
-              <span class="dialog-subtitle"
-                >Producción {{ shortDate(historyDetail.context.date) }}</span
-              >
-            </div>
-          </div>
-          <button class="icon-action" type="button" @click="goToHistory">
-            <X :size="20" />
+    <div class="page-content production-page">
+      <PageHeader
+        title="Balance de masa"
+        description="Balance diario generado desde Balanza y Producción, con detalle por lote de entrada."
+      >
+        <template #actions>
+          <button
+            v-if="!selectedMassBalance"
+            class="primary-action"
+            type="button"
+            :disabled="
+              changingBalance ||
+              loadingDateData ||
+              Boolean(dateLoadError) ||
+              !singleDateSelected ||
+              balanceSourceTrucks.length === 0
+            "
+            @click="createMassBalance"
+          >
+            Crear balance del día
           </button>
-        </header>
-        <div class="history-detail-body">
-          <div class="history-detail-metrics">
+          <button
+            v-else
+            class="secondary-action"
+            type="button"
+            :disabled="changingBalance"
+            @click="deleteMassBalance"
+          >
+            Eliminar balance
+          </button>
+        </template>
+      </PageHeader>
+
+      <section class="date-range-filters" aria-label="Filtro de balance">
+        <DateInput v-model="dateRange.desde" label="Desde" />
+        <DateInput v-model="dateRange.hasta" label="Hasta" />
+        <button class="secondary-action" type="button" @click="setTodayRange">Ver hoy</button>
+        <span v-if="!dateRangeValid" class="date-range-error"
+          >La fecha desde no puede ser posterior a la fecha hasta.</span
+        >
+      </section>
+
+      <p v-if="loadingDateData" role="status">Cargando balances…</p>
+      <p v-else-if="dateLoadError" role="alert">
+        {{ dateLoadError }}
+        <button class="secondary-action" type="button" @click="dateLoadRetry++">Reintentar</button>
+      </p>
+      <section
+        v-else-if="dateRangeValid && selectedMassBalance"
+        class="mass-balance-card data-card"
+      >
+        <section class="mass-balance-summary-card" aria-label="Resumen del balance de masa">
+          <div class="data-card-header">
             <div>
-              <span>Entrada</span><strong>{{ number(historyTotals.birds) }} aves</strong>
-            </div>
-            <div>
-              <span>Consumo</span><strong>{{ number(historyConsumption) }} aves</strong>
-            </div>
-            <div>
-              <span>Terminado</span
-              ><strong>{{ number(totalBoxes(historyDetail.outputs)) }} cajas</strong>
+              <h2>Balance de masa</h2>
+              <p>Entrada + absorción − subproductos − decomiso, contrastado con la salida real.</p>
             </div>
           </div>
-          <section>
-            <h3>Camiones y DTE</h3>
-            <div class="history-trucks">
-              <div v-for="truck in historyTrucks" :key="truck.id">
-                <strong>{{ truck.vehiculo?.chasis || '-' }}</strong
-                ><span>DTE {{ truck.comercial?.documentos?.dte || '-' }}</span
-                ><span>{{ number(consumptionFor(historyDetail, truck.id)) }} aves consumidas</span>
-              </div>
-            </div>
-          </section>
-          <section>
-            <h3>Calibres producidos</h3>
-            <div class="history-outputs">
-              <div v-for="output in historyDetail.outputs" :key="output.caliber">
-                <span>{{ output.caliber }}</span
-                ><strong>{{ number(output.boxes) }} cajas</strong>
-              </div>
-            </div>
-          </section>
-          <section>
-            <h3>Lote terminado</h3>
-            <div class="history-lot">
-              <strong>{{ historyDetail.finished?.lot || '-' }}</strong>
-              <span
-                >Fabricación {{ shortDate(historyDetail.finished?.manufactureDate) }} · Vencimiento
-                {{ shortDate(historyDetail.finished?.expirationDate) }}</span
+          <div class="mass-balance-metrics">
+            <article>
+              <span>Entrada</span><strong>{{ kgValue(balanceTotals.inputKg) }} kg</strong>
+            </article>
+            <article>
+              <span>Absorción máxima 8%</span
+              ><strong>{{ kgValue(balanceTotals.absorptionKg) }} kg</strong>
+            </article>
+            <article>
+              <span>Subproductos</span><strong>{{ kgValue(balanceTotals.byproductsKg) }} kg</strong>
+            </article>
+            <article>
+              <span>Decomiso</span><strong>{{ kgValue(balanceTotals.confiscationKg) }} kg</strong>
+            </article>
+            <article>
+              <span>Salida</span><strong>{{ kgValue(balanceTotals.yieldOutputKg) }} kg</strong>
+            </article>
+          </div>
+          <div class="mass-balance-details">
+            <section class="mass-balance-details-head">
+              <article class="mass-balance-output">
+                <span>Resultado del balance</span>
+                <strong>{{ kgValue(balanceTotals.balanceOutputKg) }} kg</strong>
+              </article>
+              <article
+                class="mass-balance-output"
+                :class="{
+                  'mass-balance-reconciliation--difference': balanceTotals.differenceKg !== 0,
+                }"
               >
-            </div>
-          </section>
-          <section>
-            <h3>Movimientos</h3>
-            <div class="audit-timeline">
-              <div v-for="event in []" :key="event.id">
-                <span></span>
-                <div>
-                  <strong>{{ event.label }}</strong
-                  ><small>{{ event.actor }} · {{ dateTime(event.at) }}</small>
-                </div>
+                <span>Diferencia</span
+                ><strong>{{ signedKgValue(balanceTotals.differenceKg) }} kg</strong>
+              </article>
+              <header class="mass-balance-subproduct-heading">
+                <h4>Vísceras</h4>
+                <NonNegativeInput
+                  :model-value="selectedMassBalance.general.visceraPercent"
+                  class="mass-balance-percent-input"
+                  outlined
+                  dense
+                  hide-bottom-space
+                  suffix="%"
+                  aria-label="Porcentaje de vísceras"
+                  :maximum="100"
+                  @update:model-value="saveSubproductPercent('visceraPercent', $event)"
+                />
+              </header>
+              <header class="mass-balance-subproduct-heading">
+                <h4>Plumas</h4>
+                <NonNegativeInput
+                  :model-value="selectedMassBalance.general.featherPercent"
+                  class="mass-balance-percent-input"
+                  outlined
+                  dense
+                  hide-bottom-space
+                  suffix="%"
+                  aria-label="Porcentaje de plumas"
+                  :maximum="100"
+                  @update:model-value="saveSubproductPercent('featherPercent', $event)"
+                />
+              </header>
+            </section>
+            <section class="mass-balance-subproducts">
+              <div class="mass-balance-subproducts-grid">
+                <section class="mass-balance-subproduct-group">
+                  <div class="mass-balance-subproduct-item">
+                    <span>Harina de vísceras</span>
+                    <strong>{{ kgValue(balanceTotals.visceraKg) }} kg</strong>
+                    <small>Kg de entrada: {{ kgValue(balanceTotals.visceraInputKg) }} kg</small>
+                  </div>
+                  <div class="mass-balance-subproduct-item">
+                    <span>Aceite de vísceras</span>
+                    <strong>{{ kgValue(balanceTotals.oilKg) }} kg</strong>
+                    <small>Base: {{ kgValue(balanceTotals.visceraInputKg) }} kg</small>
+                  </div>
+                </section>
+                <section class="mass-balance-subproduct-group">
+                  <div class="mass-balance-subproduct-item">
+                    <span>Harina de plumas</span>
+                    <strong>{{ kgValue(balanceTotals.featherKg) }} kg</strong>
+                    <small>Kg de entrada: {{ kgValue(balanceTotals.featherInputKg) }} kg</small>
+                  </div>
+                </section>
               </div>
+            </section>
+          </div>
+        </section>
+        <div class="data-card-header">
+          <div>
+            <h2>Trazabilidad de ingresos</h2>
+            <p>Origen de las aves que integran el balance general del día.</p>
+          </div>
+        </div>
+        <div class="mass-balance-trace-table gt-sm">
+          <div class="mass-balance-trace-head">
+            <span>Fecha de entrada</span><span>Lote</span><span>DTE</span><span>Camión</span
+            ><span>Aves ingresadas</span><span>A faenar</span><span>Peso prom.</span
+            ><span>Kg entrada</span><span>Rinde</span><span>KG SALIDA</span><span>Decomisos</span>
+          </div>
+          <div
+            v-for="line in paginatedBalanceLines"
+            :key="line.record.truckId"
+            class="mass-balance-trace-row"
+          >
+            <span>{{ shortDate(line.source.fechas?.ingreso?.fecha) }}</span>
+            <strong>{{ line.source.comercial?.loteSenasa || '-' }}</strong>
+            <span>{{ line.source.comercial?.documentos?.dte || '-' }}</span>
+            <span>{{ line.source.vehiculo?.chasis || '-' }}</span>
+            <strong>{{ number(line.source.aves?.planta) }}</strong>
+            <strong>{{ number(line.birdsToProcess) }}</strong>
+            <span>{{ decimal(line.averagePlantWeight) }} kg</span>
+            <strong>{{ decimal(line.inputKg) }} kg</strong>
+            <div class="mass-balance-trace-yield">
+              <NonNegativeInput
+                :model-value="yieldPercentFor(line)"
+                outlined
+                dense
+                hide-bottom-space
+                suffix="%"
+                aria-label="Rinde"
+                @update:model-value="updateBalanceYield(line, $event)"
+              />
             </div>
-          </section>
+            <strong>{{ line.outputKg === null ? '-' : `${decimal(line.outputKg)} kg` }}</strong>
+            <span>{{ number(confiscationsFor(line.source)) }}</span>
+          </div>
+        </div>
+        <ResponsiveDataTable
+          class="mass-balance-trace-cards lt-md"
+          :rows="paginatedBalanceLines"
+          :columns="balanceTraceColumns"
+          :row-key="(line) => line.record.truckId"
+          :mobile-fields="balanceTraceCardFields"
+        >
+          <template #mobile-leading
+            ><span class="truck-avatar"><Truck :size="18" /></span
+          ></template>
+          <template #mobile-title="{ row }"
+            >Lote {{ row.source.comercial?.loteSenasa || '-' }}</template
+          >
+          <template #mobile-subtitle="{ row }"
+            >DTE {{ row.source.comercial?.documentos?.dte || '-' }} ·
+            {{ row.source.vehiculo?.chasis || 'Sin patente' }}</template
+          >
+          <template #mobile-actions="{ row }">
+            <label class="mass-balance-trace-yield mass-balance-trace-yield--mobile">
+              <span>Rinde</span>
+              <NonNegativeInput
+                :model-value="yieldPercentFor(row)"
+                outlined
+                dense
+                hide-bottom-space
+                suffix="%"
+                aria-label="Rinde"
+                @update:model-value="updateBalanceYield(row, $event)"
+              />
+            </label>
+          </template>
+        </ResponsiveDataTable>
+        <footer v-if="tracePageCount > 1" class="mass-balance-trace-pagination">
+          <span>
+            Mostrando {{ tracePageStart }}-{{ tracePageEnd }} de {{ balanceLines.length }} ingresos
+          </span>
+          <q-pagination
+            v-model="tracePage"
+            :max="tracePageCount"
+            :max-pages="5"
+            direction-links
+            boundary-links
+            color="primary"
+          />
+        </footer>
+      </section>
+
+      <section
+        v-else-if="dateRangeValid && !singleDateSelected && massBalances.length"
+        class="data-card date-range-results"
+      >
+        <div class="data-card-header">
+          <div>
+            <h2>Balances del período</h2>
+            <p>Seleccioná un día para abrir su balance y editarlo.</p>
+          </div>
+        </div>
+        <div class="date-range-result-list">
+          <div v-for="balance in massBalances" :key="balance.id" class="date-range-result-row">
+            <strong>{{ shortDate(balance.date) }}</strong>
+            <span>{{ balance.lines.length }} lotes de entrada</span>
+            <button class="secondary-action" type="button" @click="selectBalanceDate(balance.date)">
+              Abrir balance
+            </button>
+          </div>
         </div>
       </section>
-    </div>
 
-    <div v-else class="page-content production-page">
-      <template v-if="showMassBalance">
-        <PageHeader
-          title="Balance de masa"
-          description="Balance diario generado desde Balanza y Producción, con detalle por lote de entrada."
+      <section v-else-if="dateRangeValid" class="data-card mass-balance-empty">
+        <Calculator :size="36" />
+        <strong>No hay balance creado</strong>
+        <span v-if="!singleDateSelected"
+          >Seleccioná una sola fecha para abrir o crear un balance diario.</span
         >
-          <template #actions>
-            <button
-              v-if="!selectedMassBalance"
-              class="primary-action"
-              type="button"
-              :disabled="!singleDateSelected || balanceSourceTrucks.length === 0"
-              @click="createMassBalance"
-            >
-              Crear balance del día
-            </button>
-            <button v-else class="secondary-action" type="button" @click="deleteMassBalance">
-              Eliminar balance
-            </button>
-          </template>
-        </PageHeader>
-
-        <section class="date-range-filters" aria-label="Filtro de balance">
-          <DateInput v-model="dateRange.desde" label="Desde" />
-          <DateInput v-model="dateRange.hasta" label="Hasta" />
-          <button class="secondary-action" type="button" @click="setTodayRange">Ver hoy</button>
-          <span v-if="!dateRangeValid" class="date-range-error"
-            >La fecha desde no puede ser posterior a la fecha hasta.</span
-          >
-        </section>
-
-        <section v-if="selectedMassBalance" class="mass-balance-card data-card">
-          <section class="mass-balance-summary-card" aria-label="Resumen del balance de masa">
-            <div class="data-card-header">
-              <div>
-                <h2>Balance de masa</h2>
-                <p>
-                  Entrada + absorción − subproductos − decomiso, contrastado con la salida real.
-                </p>
-              </div>
-            </div>
-            <div class="mass-balance-metrics">
-              <article>
-                <span>Entrada</span><strong>{{ kgValue(balanceTotals.inputKg) }} kg</strong>
-              </article>
-              <article>
-                <span>Absorción máxima 8%</span
-                ><strong>{{ kgValue(balanceTotals.absorptionKg) }} kg</strong>
-              </article>
-              <article>
-                <span>Subproductos</span
-                ><strong>{{ kgValue(balanceTotals.byproductsKg) }} kg</strong>
-              </article>
-              <article>
-                <span>Decomiso</span><strong>{{ kgValue(balanceTotals.confiscationKg) }} kg</strong>
-              </article>
-              <article>
-                <span>Salida</span><strong>{{ kgValue(balanceTotals.yieldOutputKg) }} kg</strong>
-              </article>
-            </div>
-            <div class="mass-balance-details">
-              <section class="mass-balance-details-head">
-                <article class="mass-balance-output">
-                  <span>Resultado del balance</span>
-                  <strong>{{ kgValue(balanceTotals.balanceOutputKg) }} kg</strong>
-                </article>
-                <article
-                  class="mass-balance-output"
-                  :class="{
-                    'mass-balance-reconciliation--difference': balanceTotals.differenceKg !== 0,
-                  }"
-                >
-                  <span>Diferencia</span
-                  ><strong>{{ signedKgValue(balanceTotals.differenceKg) }} kg</strong>
-                </article>
-                <header class="mass-balance-subproduct-heading">
-                  <h4>Vísceras</h4>
-                  <NonNegativeInput
-                    v-model="selectedMassBalance.general.visceraPercent"
-                    class="mass-balance-percent-input"
-                    outlined
-                    dense
-                    hide-bottom-space
-                    suffix="%"
-                    aria-label="Porcentaje de vísceras"
-                    :maximum="100"
-                    @update:model-value="saveSubproductPercent('visceraPercent', $event)"
-                    @blur="scheduleBalanceSave"
-                  />
-                </header>
-                <header class="mass-balance-subproduct-heading">
-                  <h4>Plumas</h4>
-                  <NonNegativeInput
-                    v-model="selectedMassBalance.general.featherPercent"
-                    class="mass-balance-percent-input"
-                    outlined
-                    dense
-                    hide-bottom-space
-                    suffix="%"
-                    aria-label="Porcentaje de plumas"
-                    :maximum="100"
-                    @update:model-value="saveSubproductPercent('featherPercent', $event)"
-                    @blur="scheduleBalanceSave"
-                  />
-                </header>
-              </section>
-              <section class="mass-balance-subproducts">
-                <div class="mass-balance-subproducts-grid">
-                  <section class="mass-balance-subproduct-group">
-                    <div class="mass-balance-subproduct-item">
-                      <span>Harina de vísceras</span>
-                      <strong>{{ kgValue(balanceTotals.visceraKg) }} kg</strong>
-                      <small>Kg de entrada: {{ kgValue(balanceTotals.visceraInputKg) }} kg</small>
-                    </div>
-                    <div class="mass-balance-subproduct-item">
-                      <span>Aceite de vísceras</span>
-                      <strong>{{ kgValue(balanceTotals.oilKg) }} kg</strong>
-                      <small>Base: {{ kgValue(balanceTotals.visceraInputKg) }} kg</small>
-                    </div>
-                  </section>
-                  <section class="mass-balance-subproduct-group">
-                    <div class="mass-balance-subproduct-item">
-                      <span>Harina de plumas</span>
-                      <strong>{{ kgValue(balanceTotals.featherKg) }} kg</strong>
-                      <small>Kg de entrada: {{ kgValue(balanceTotals.featherInputKg) }} kg</small>
-                    </div>
-                  </section>
-                </div>
-              </section>
-            </div>
-          </section>
-          <div class="data-card-header">
-            <div>
-              <h2>Trazabilidad de ingresos</h2>
-              <p>Origen de las aves que integran el balance general del día.</p>
-            </div>
-          </div>
-          <div class="mass-balance-trace-table gt-sm">
-            <div class="mass-balance-trace-head">
-              <span>Fecha de entrada</span><span>Lote</span><span>DTE</span><span>Camión</span
-              ><span>Aves ingresadas</span><span>A faenar</span><span>Peso prom.</span
-              ><span>Kg entrada</span><span>Rinde</span><span>KG SALIDA</span><span>Decomisos</span>
-            </div>
-            <div
-              v-for="line in paginatedBalanceLines"
-              :key="line.record.truckId"
-              class="mass-balance-trace-row"
-            >
-              <span>{{ shortDate(line.source.fechas?.ingreso?.fecha) }}</span>
-              <strong>{{ line.source.comercial?.loteSenasa || '-' }}</strong>
-              <span>{{ line.source.comercial?.documentos?.dte || '-' }}</span>
-              <span>{{ line.source.vehiculo?.chasis || '-' }}</span>
-              <strong>{{ number(line.source.aves?.planta) }}</strong>
-              <strong>{{ number(line.birdsToProcess) }}</strong>
-              <span>{{ decimal(line.averagePlantWeight) }} kg</span>
-              <strong>{{ decimal(line.inputKg) }} kg</strong>
-              <div class="mass-balance-trace-yield">
-                <NonNegativeInput
-                  :model-value="yieldPercentFor(line)"
-                  outlined
-                  dense
-                  hide-bottom-space
-                  suffix="%"
-                  aria-label="Rinde"
-                  @update:model-value="updateBalanceYield(line, $event)"
-                  @blur="scheduleBalanceSave"
-                />
-              </div>
-              <strong>{{ line.outputKg === null ? '-' : `${decimal(line.outputKg)} kg` }}</strong>
-              <span>{{ number(confiscationsFor(line.source)) }}</span>
-            </div>
-          </div>
-          <ResponsiveDataTable
-            class="mass-balance-trace-cards lt-md"
-            :rows="paginatedBalanceLines"
-            :columns="balanceTraceColumns"
-            :row-key="(line) => line.record.truckId"
-            :mobile-fields="balanceTraceCardFields"
-          >
-            <template #mobile-leading
-              ><span class="truck-avatar"><Truck :size="18" /></span
-            ></template>
-            <template #mobile-title="{ row }"
-              >Lote {{ row.source.comercial?.loteSenasa || '-' }}</template
-            >
-            <template #mobile-subtitle="{ row }"
-              >DTE {{ row.source.comercial?.documentos?.dte || '-' }} ·
-              {{ row.source.vehiculo?.chasis || 'Sin patente' }}</template
-            >
-            <template #mobile-actions="{ row }">
-              <label class="mass-balance-trace-yield mass-balance-trace-yield--mobile">
-                <span>Rinde</span>
-                <NonNegativeInput
-                  :model-value="yieldPercentFor(row)"
-                  outlined
-                  dense
-                  hide-bottom-space
-                  suffix="%"
-                  aria-label="Rinde"
-                  @update:model-value="updateBalanceYield(row, $event)"
-                  @blur="scheduleBalanceSave"
-                />
-              </label>
-            </template>
-          </ResponsiveDataTable>
-          <footer v-if="tracePageCount > 1" class="mass-balance-trace-pagination">
-            <span>
-              Mostrando {{ tracePageStart }}-{{ tracePageEnd }} de
-              {{ balanceLines.length }} ingresos
-            </span>
-            <q-pagination
-              v-model="tracePage"
-              :max="tracePageCount"
-              :max-pages="5"
-              direction-links
-              boundary-links
-              color="primary"
-            />
-          </footer>
-        </section>
-
-        <section
-          v-else-if="!singleDateSelected && massBalances.length"
-          class="data-card date-range-results"
+        <span v-else-if="balanceSourceTrucks.length"
+          >Se generará con {{ balanceSourceTrucks.length }} lote{{
+            balanceSourceTrucks.length === 1 ? '' : 's'
+          }}
+          de entrada de Zona 1.</span
         >
-          <div class="data-card-header">
-            <div>
-              <h2>Balances del período</h2>
-              <p>Seleccioná un día para abrir su balance y editarlo.</p>
-            </div>
-          </div>
-          <div class="date-range-result-list">
-            <div v-for="balance in massBalances" :key="balance.id" class="date-range-result-row">
-              <strong>{{ shortDate(balance.date) }}</strong>
-              <span>{{ balance.lines.length }} lotes de entrada</span>
-              <button
-                class="secondary-action"
-                type="button"
-                @click="selectBalanceDate(balance.date)"
-              >
-                Abrir balance
-              </button>
-            </div>
-          </div>
-        </section>
-
-        <section v-else class="data-card mass-balance-empty">
-          <Calculator :size="36" />
-          <strong>No hay balance creado</strong>
-          <span v-if="!singleDateSelected"
-            >Seleccioná una sola fecha para abrir o crear un balance diario.</span
-          >
-          <span v-else-if="balanceSourceTrucks.length"
-            >Se generará con {{ balanceSourceTrucks.length }} lote{{
-              balanceSourceTrucks.length === 1 ? '' : 's'
-            }}
-            de entrada de Zona 1.</span
-          >
-          <span v-else>No hay ingresos de Balanza finalizados para generar el balance.</span>
-        </section>
-      </template>
-
-      <template v-else-if="showHistory">
-        <PageHeader
-          title="Historial de producción"
-          description="Trazabilidad completa de entradas, consumos y producto terminado."
-        >
-          <template #actions
-            ><button class="secondary-action" type="button" @click="goToDashboard">
-              <ArrowLeft :size="17" /> Producciones del día
-            </button></template
-          >
-        </PageHeader>
-
-        <section class="production-filters">
-          <q-input v-model="historySearch" outlined dense label="Buscar marca, lote o DTE">
-            <template #prepend><Search :size="17" /></template>
-          </q-input>
-          <q-select
-            v-model="historyStatus"
-            outlined
-            dense
-            emit-value
-            map-options
-            label="Estado"
-            :options="historyStatusOptions"
-          />
-        </section>
-
-        <section class="data-card">
-          <div class="data-card-header">
-            <div class="title-row">
-              <h2>Producciones registradas</h2>
-              <span class="count-badge">{{ filteredHistory.length }}</span>
-            </div>
-          </div>
-          <div v-if="filteredHistory.length" class="production-history-list">
-            <button
-              v-for="production in filteredHistory"
-              :key="production.id"
-              class="history-row"
-              type="button"
-              @click="openHistoryDetail(production)"
-            >
-              <span class="history-date">{{ shortDate(production.context.date) }}</span>
-              <span class="history-main">
-                <strong>{{ brandNameFor(production) }}</strong>
-                <small>{{ totalBoxes(production.outputs) }} cajas</small>
-              </span>
-              <span>{{ production.finished?.lot || 'Sin lote' }}</span>
-              <span :class="['status-pill', statusClass(production)]">
-                {{ statusLabel(production) }}
-              </span>
-              <ChevronRight :size="18" />
-            </button>
-          </div>
-          <div v-else class="production-empty">
-            <History :size="34" />
-            <strong>Sin producciones para mostrar</strong>
-            <span>Ajusta los filtros o inicia una producción.</span>
-          </div>
-        </section>
-      </template>
-
-      <template v-else>
-        <PageHeader
-          class="production-day-header"
-          title="Producciones del día"
-          description="Datos recibidos automáticamente desde Balanza."
-        />
-
-        <ResponsiveDataTable
-          class="production-list-card"
-          row-key="brand"
-          :rows="dailyGroups"
-          :columns="productionColumns"
-          :mobile-fields="productionCardFields"
-          clickable
-          @select="openProduction"
-        >
-          <template #desktop-body="props">
-            <q-tr :props="props" @click="openProduction(props.row)">
-              <q-td key="brand" :props="props">
-                <div class="client-cell">
-                  <span class="truck-avatar"><Truck :size="19" /></span>
-                  <div>
-                    <strong>{{ props.row.brand }}</strong
-                    ><small>Marca comercial</small>
-                  </div>
-                </div>
-              </q-td>
-              <q-td key="entryDate" :props="props">{{ shortDate(props.row.date) }}</q-td>
-              <q-td key="blackTrucks" :props="props">
-                {{ number(blackTruckCount(props.row)) }}
-              </q-td>
-              <q-td key="whiteTrucks" :props="props">
-                {{ number(whiteTruckCount(props.row)) }}
-              </q-td>
-            </q-tr>
-          </template>
-          <template #mobile-leading
-            ><span class="truck-avatar"><Truck :size="19" /></span
-          ></template>
-          <template #mobile-title="{ row }">{{ row.brand }}</template>
-          <template #mobile-subtitle>Marca comercial</template>
-          <template #empty
-            ><div class="production-empty">
-              <Truck :size="36" />
-              <strong>No hay camiones disponibles</strong>
-              <span>Los ingresos aparecerán aquí cuando Zona 1 los registre en Balanza.</span>
-            </div></template
-          >
-        </ResponsiveDataTable>
-      </template>
+        <span v-else>No hay ingresos de Balanza finalizados para generar el balance.</span>
+      </section>
     </div>
 
     <div v-if="feedback.message" :class="['feedback-toast', `feedback-toast--${feedback.type}`]">
@@ -462,15 +278,23 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { Notify } from 'quasar'
 import { useRoute, useRouter } from 'vue-router'
 import NonNegativeInput from '@/components/NonNegativeInput.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import ResponsiveDataTable from '@/components/ResponsiveDataTable.vue'
 import DateInput from '@/components/DateInput.vue'
-import { useBalancesMasa } from '@/composables/useBalancesMasa'
-import { useCamiones } from '@/composables/useCamiones'
-import { useProducciones } from '@/composables/useProducciones'
+import {
+  listarBalances,
+  crearBalance,
+  actualizarBalance,
+  eliminarBalance,
+} from '@/api/balancesMasa'
+import { listarCamiones } from '@/api/camiones'
+import { listarProducciones } from '@/api/producciones'
+import { createBalanceAutosave } from '@/utils/balanceAutosave'
+import { currentSession, isCurrentSession } from '@/utils/session'
 import { calculateNet } from '@/utils/truckCalculations'
 import {
   dateInRange,
@@ -479,26 +303,12 @@ import {
   isValidDateRange,
   todayIsoDate,
 } from '@/utils/date'
-import {
-  AlertCircle,
-  Calculator,
-  CheckCircle2,
-  ChevronRight,
-  History,
-  Search,
-  Truck,
-  X,
-} from '@lucide/vue'
+import { AlertCircle, Calculator, CheckCircle2, Truck } from '@lucide/vue'
 import { truckClassificationKey } from '@/utils/balanza'
 import {
   calcularRindeProduccion,
   consumedByTruck,
-  groupTrucksByBrand,
-  outputRowsByType,
   productionDateForTruck,
-  productionStatusLabel,
-  totalOutputBoxes,
-  truckAvailableBirds,
   truckBirds,
   truckConfiscations,
   truckReadyForProduction,
@@ -507,14 +317,13 @@ import {
 const route = useRoute()
 const router = useRouter()
 const today = todayIsoDate()
-const { camiones: trucks, listarCamiones } = useCamiones()
-const { listarProducciones, crearProduccion, agregarCamiones } = useProducciones()
-const { listarBalances, crearBalance, actualizarBalance, eliminarBalance } = useBalancesMasa()
+const trucks = ref([])
 const productions = ref([])
 const massBalances = ref([])
 const dateRange = reactive(dateRangeFromQuery(route.query, today))
-const historySearch = ref('')
-const historyStatus = ref('all')
+const loadingDateData = ref(false)
+const dateLoadError = ref('')
+const dateLoadRetry = ref(0)
 const feedback = reactive({ message: '', type: 'success' })
 const dateRangeValid = computed(() => isValidDateRange(dateRange.desde, dateRange.hasta))
 const singleDateSelected = computed(() => isSingleDateRange(dateRange))
@@ -525,47 +334,18 @@ const VISCERA_MEAL_RATE = 0.2
 const OIL_FROM_VISCERA_RATE = 0.1
 const FEATHER_MEAL_RATE = 0.3
 const TRACE_ROWS_PER_PAGE = 30
-let balancesReady = false
-let balanceSaveTimer = null
+const changingBalance = ref(false)
+const autosave = createBalanceAutosave(actualizarBalance, (error) => {
+  Notify.create({
+    type: 'negative',
+    message: `No se pudo guardar el balance. ${error.message}`,
+    actions: [{ label: 'Reintentar', color: 'white', handler: () => autosave.flush() }],
+  })
+})
 const tracePage = ref(1)
 
-onMounted(async () => {
-  await loadDateData()
-  balancesReady = true
-})
+onBeforeUnmount(() => void autosave.flush())
 
-const historyStatusOptions = [
-  { label: 'Todos', value: 'all' },
-  { label: 'En proceso', value: 'in_process' },
-  { label: 'Borrador', value: 'draft' },
-  { label: 'Finalizada', value: 'completed' },
-]
-const productionColumns = [
-  { name: 'brand', label: 'Marca comercial', field: 'brand', align: 'left' },
-  {
-    name: 'entryDate',
-    label: 'Fecha de entrada',
-    field: (row) => shortDate(row.date),
-    align: 'left',
-  },
-  {
-    name: 'blackTrucks',
-    label: 'Camiones Via 2',
-    field: (row) => blackTruckCount(row),
-    align: 'left',
-  },
-  {
-    name: 'whiteTrucks',
-    label: 'Camiones Via 1',
-    field: (row) => whiteTruckCount(row),
-    align: 'left',
-  },
-]
-const productionCardFields = [
-  { label: 'Fecha de entrada', value: (group) => shortDate(group.date) },
-  { label: 'Camiones Via 1', value: (group) => number(whiteTruckCount(group)) },
-  { label: 'Camiones Via 2', value: (group) => number(blackTruckCount(group)) },
-]
 const balanceTraceColumns = [
   { name: 'lot', label: 'Lote', field: (line) => line.source.comercial?.loteSenasa, align: 'left' },
 ]
@@ -581,47 +361,6 @@ const balanceTraceCardFields = [
   { label: 'Decomisos', value: (line) => number(confiscationsFor(line.source)) },
 ]
 
-const showHistory = computed(() => false)
-const showMassBalance = computed(() => true)
-const showHistoryDetailPage = computed(() => false)
-const dailyGroups = computed(() => groupTrucksByBrand(trucks.value, dateRange))
-const filteredHistory = computed(() => {
-  const term = historySearch.value.trim().toLocaleLowerCase('es')
-  return [...productions.value]
-    .filter(
-      (production) => historyStatus.value === 'all' || production.status === historyStatus.value,
-    )
-    .filter((production) => {
-      if (!term) return true
-      const truckTerms = production.entries
-        .map((id) => truckDataFor(production, id)?.comercial?.documentos?.dte || '')
-        .join(' ')
-      return `${brandNameFor(production)} ${production.finished?.lot || ''} ${truckTerms}`
-        .toLocaleLowerCase('es')
-        .includes(term)
-    })
-    .sort((left, right) =>
-      `${right.context.date}${right.updatedAt}`.localeCompare(
-        `${left.context.date}${left.updatedAt}`,
-      ),
-    )
-})
-const historyDetail = computed(() =>
-  productions.value.find((production) => production.id === route.query.id),
-)
-const historyTrucks = computed(
-  () =>
-    historyDetail.value?.entries
-      .map(({ truckId }) => truckDataFor(historyDetail.value, truckId))
-      .filter(Boolean) || [],
-)
-const historyTotals = computed(() => totalsFor(historyTrucks.value))
-const historyConsumption = computed(() =>
-  (historyDetail.value?.entries || []).reduce(
-    (total, entry) => total + Number(entry.consumedBirds || 0),
-    0,
-  ),
-)
 const balanceSourceTrucks = computed(() =>
   trucks.value
     .filter(
@@ -722,7 +461,6 @@ const balanceTotals = computed(() => {
     differenceKg: yieldOutputKg === null ? null : balanceOutputKg - yieldOutputKg,
   }
 })
-watch(selectedMassBalance, () => scheduleBalanceSave(), { deep: true })
 watch(tracePageCount, (pageCount) => {
   if (tracePage.value > pageCount) tracePage.value = pageCount
 })
@@ -736,18 +474,22 @@ watch(
   { immediate: true },
 )
 watch(
-  () => [dateRange.desde, dateRange.hasta],
-  async (range, previousRange) => {
-    if (range.join('|') === previousRange.join('|') || !dateRangeValid.value) return
-    await loadDateData()
+  () => [dateRange.desde, dateRange.hasta, dateLoadRetry.value],
+  async ([desde, hasta], previousRange, onCleanup) => {
+    loadingDateData.value = false
+    dateLoadError.value = ''
+    if (!dateRangeValid.value || route.path !== '/produccion/balance') return
+    const request = new AbortController()
+    onCleanup(() => request.abort())
+    await loadDateData({ desde, hasta }, request.signal)
+    if (request.signal.aborted || !previousRange?.length || route.path !== '/produccion/balance')
+      return
     router.replace({
       path: '/produccion/balance',
-      query:
-        dateRange.desde === today && dateRange.hasta === today
-          ? {}
-          : { desde: dateRange.desde, hasta: dateRange.hasta },
+      query: desde === today && hasta === today ? {} : { desde, hasta },
     })
   },
+  { immediate: true },
 )
 watch(
   () => [route.query.desde, route.query.hasta, route.query.date],
@@ -758,21 +500,31 @@ watch(
   },
 )
 
-async function loadDateData() {
+async function loadDateData(range, signal) {
+  const session = currentSession()
+  loadingDateData.value = true
+  trucks.value = []
   productions.value = []
   massBalances.value = []
   try {
+    await autosave.flush()
+    if (signal.aborted || !isCurrentSession(session)) return
     const [camiones, producciones, balances] = await Promise.all([
-      listarCamiones(dateRange),
-      listarProducciones(dateRange),
-      listarBalances(dateRange),
+      listarCamiones(range, signal),
+      listarProducciones(range, signal),
+      listarBalances(range, signal),
     ])
+    if (signal.aborted) return
+    trucks.value = camiones
     productions.value = producciones.map(productionViewModel)
-    massBalances.value = balances.map(balanceViewModel)
-    return camiones
+    massBalances.value = balances.map((balance) => ({
+      ...balanceViewModel(balance),
+      ...autosave.draftFor(balance.id),
+    }))
   } catch (error) {
-    showFeedback(error.message, 'error')
-    return []
+    if (!signal.aborted && error.name !== 'AbortError') dateLoadError.value = error.message
+  } finally {
+    if (!signal.aborted) loadingDateData.value = false
   }
 }
 
@@ -792,9 +544,6 @@ function productionViewModel(production) {
     context: production.context || { date: '', brand: {} },
     entries: production.entries || [],
     outputs: production.outputs || [],
-    normalOutputs: outputRowsByType(production.outputs, 'normal'),
-    bOutputs: outputRowsByType(production.outputs, 'b'),
-    bTrozadoOutputs: outputRowsByType(production.outputs, 'b_trozado'),
   }
 }
 
@@ -815,107 +564,51 @@ function balanceViewModel(balance) {
 }
 
 async function createMassBalance() {
-  if (selectedMassBalance.value) return
+  if (changingBalance.value || selectedMassBalance.value) return
   if (!singleDateSelected.value)
     return showFeedback('Seleccioná una sola fecha para crear el balance diario', 'error')
   if (balanceSourceTrucks.value.length === 0)
     return showFeedback('No hay lotes de entrada disponibles', 'error')
 
+  changingBalance.value = true
+  const date = dateRange.desde
   try {
     const balance = await crearBalance({
-      date: dateRange.desde,
+      date,
       general: balanceGeneral(),
       lines: balanceSourceTrucks.value.map((truck) => balanceLineFromTruck(truck)),
     })
-    massBalances.value.push(balanceViewModel(balance))
+    if (dateRange.desde === date && singleDateSelected.value) {
+      massBalances.value = [
+        ...massBalances.value.filter(({ id }) => id !== balance.id),
+        balanceViewModel(balance),
+      ]
+    }
     showFeedback('Balance diario creado y guardado en la base de datos')
   } catch (error) {
     showFeedback(error.message, 'error')
+  } finally {
+    changingBalance.value = false
   }
 }
 
 async function deleteMassBalance() {
-  const index = massBalances.value.findIndex((balance) => balance.date === dateRange.desde)
-  if (index < 0) return
+  const balance = selectedMassBalance.value
+  if (changingBalance.value || !balance) return
+  const session = currentSession()
+  changingBalance.value = true
   try {
-    await eliminarBalance(massBalances.value[index].id)
-    massBalances.value.splice(index, 1)
+    await autosave.flush()
+    if (!isCurrentSession(session)) return
+    await eliminarBalance(balance.id)
+    autosave.discard(balance.id)
+    massBalances.value = massBalances.value.filter(({ id }) => id !== balance.id)
     showFeedback('Balance diario eliminado')
   } catch (error) {
     showFeedback(error.message, 'error')
+  } finally {
+    changingBalance.value = false
   }
-}
-
-function productionFor(group) {
-  const matches = productions.value.filter(
-    (production) =>
-      production.context.date === group.date && production.context.brand.id === group.brandId,
-  )
-  const openProduction = matches.find((production) => production.status !== 'completed')
-  if (openProduction) return openProduction
-  const assignedIds = new Set(
-    matches.flatMap((production) => production.entries.map(({ truckId }) => truckId)),
-  )
-  if (group.trucks.some((truck) => !assignedIds.has(truck.id))) return undefined
-  return matches.at(-1)
-}
-
-async function openProduction(group) {
-  let production = productionFor(group)
-  if (!production) {
-    const previousProductions = productions.value.filter(
-      (item) => item.context.date === group.date && item.context.brand.id === group.brandId,
-    )
-    const assignedIds = new Set(
-      previousProductions.flatMap((item) => item.entries.map(({ truckId }) => truckId)),
-    )
-    const productionTrucks = group.trucks.filter((truck) => !assignedIds.has(truck.id))
-    try {
-      production = productionViewModel(
-        await crearProduccion({
-          date: group.date,
-          brandId: group.brandId,
-          truckIds: productionTrucks.map((truck) => truck.id),
-        }),
-      )
-      productions.value.push(production)
-    } catch (error) {
-      showFeedback(error.message, 'error')
-      return
-    }
-  } else if (production.status !== 'completed') {
-    const occupiedTruckIds = new Set(
-      productions.value.flatMap((item) => item.entries.map(({ truckId }) => truckId)),
-    )
-    const addedTrucks = group.trucks.filter(
-      (truck) =>
-        !production.entries.some((entry) => entry.truckId === truck.id) &&
-        !occupiedTruckIds.has(truck.id),
-    )
-    if (addedTrucks.length) {
-      try {
-        production = productionViewModel(
-          await agregarCamiones(production.id, [
-            ...production.entries.map(({ truckId }) => truckId),
-            ...addedTrucks.map((truck) => truck.id),
-          ]),
-        )
-        const index = productions.value.findIndex((item) => item.id === production.id)
-        if (index >= 0) productions.value[index] = production
-      } catch (error) {
-        showFeedback(error.message, 'error')
-        return
-      }
-    }
-  }
-  router.push({
-    path: '/produccion/proceso',
-    query: {
-      id: production.id,
-      step: nextStepFor(production),
-      ...(group.date === today ? {} : { date: group.date }),
-    },
-  })
 }
 
 function balanceGeneral(values = {}) {
@@ -946,33 +639,18 @@ function syncMassBalanceSources() {
   }
 }
 
-function scheduleBalanceSave() {
-  if (!balancesReady || !selectedMassBalance.value) return
-  if (balanceSaveTimer) window.clearTimeout(balanceSaveTimer)
-  balanceSaveTimer = window.setTimeout(async () => {
-    const balance = selectedMassBalance.value
-    if (!balance) return
-    try {
-      await actualizarBalance(balance.id, {
-        general: balance.general,
-        lines: balance.lines,
-      })
-    } catch (error) {
-      showFeedback(error.message, 'error')
-    }
-  }, 350)
-}
-
 function saveSubproductPercent(field, value) {
-  if (!selectedMassBalance.value) return
-  selectedMassBalance.value.general[field] = nonNegative(value)
-  scheduleBalanceSave()
+  const balance = selectedMassBalance.value
+  if (!balance || changingBalance.value) return
+  balance.general[field] = nonNegative(value)
+  autosave.schedule(balance)
 }
 
 function updateBalanceYield(line, value) {
-  if (!line?.record) return
+  const balance = selectedMassBalance.value
+  if (!balance || changingBalance.value || !balance.lines.includes(line?.record)) return
   line.record.yieldPercent = nonNegative(value)
-  scheduleBalanceSave()
+  autosave.schedule(balance)
 }
 
 function yieldPercentFor(line) {
@@ -992,95 +670,19 @@ function balanceLineFromTruck(truck, savedLine = null) {
   }
 }
 
-function nextStepFor(production) {
-  if (production.status === 'completed' || production.productionConfirmedAt) return 'cierre'
-  if (production.productionConfirmedAt) return 'cierre'
-  if (production.entryConfirmedAt) return 'carga'
-  return 'ingreso'
-}
-
-function goToDashboard() {
-  router.push({
-    path: '/produccion',
-    query:
-      dateRange.desde === today && dateRange.hasta === today
-        ? {}
-        : { desde: dateRange.desde, hasta: dateRange.hasta },
-  })
-}
-
-function goToHistory() {
-  router.push({ path: '/produccion/historial' })
-}
-
-function openHistoryDetail(production) {
-  router.push({ path: '/produccion/historial', query: { id: production.id } })
-}
-
-function truckDataFor(production, truckId) {
-  return trucks.value.find((truck) => truck.id === truckId)
-}
-function consumptionFor(production, truckId) {
-  return production?.entries?.find((entry) => entry.truckId === truckId)?.consumedBirds || 0
-}
-
 function productionYieldForTruck(truckId) {
   const production = productions.value.find(
     (item) => item.productionConfirmedAt && item.entries.some((entry) => entry.truckId === truckId),
   )
   if (!production) return null
   const productionTrucks = production.entries
-    .map(({ truckId: id }) => truckDataFor(production, id))
+    .map(({ truckId: id }) => trucks.value.find((truck) => truck.id === id))
     .filter(Boolean)
   return calcularRindeProduccion(productionTrucks, production.outputs).rindePlanta
 }
 
-function blackTruckCount(group) {
-  return truckTypeCount(group, 'negro')
-}
-
-function whiteTruckCount(group) {
-  return truckTypeCount(group, 'blanco')
-}
-
-function truckTypeCount(group, type) {
-  return group.trucks.filter((truck) => truckClassificationKey(truck) === type).length
-}
-
-function totalsFor(list) {
-  return list.reduce(
-    (totals, truck) => {
-      totals.birds += birdsFor(truck)
-      totals.deaths += Math.max(0, Number(truck.faena?.novedades?.muertas || 0))
-      totals.confiscations += confiscationsFor(truck)
-      totals.available += truckAvailableBirds(truck)
-      return totals
-    },
-    { birds: 0, deaths: 0, confiscations: 0, available: 0 },
-  )
-}
-
-function birdsFor(truck) {
-  return truckBirds(truck)
-}
 function confiscationsFor(truck) {
   return truckConfiscations(truck)
-}
-function totalBoxes(outputs) {
-  return totalOutputBoxes(outputs)
-}
-function statusLabel(production) {
-  return productionStatusLabel(production)
-}
-function statusClass(production) {
-  return !production
-    ? 'status-warning'
-    : production.status === 'completed'
-      ? 'status-success'
-      : 'status-active'
-}
-function brandNameFor(production) {
-  return production?.context?.brand?.nombre || '-'
 }
 function number(value) {
   return nonNegative(value).toLocaleString('es-AR')
@@ -1115,9 +717,6 @@ function percentageOrDefault(value, defaultValue) {
 function shortDate(value) {
   if (!value) return '-'
   return new Date(`${value.slice(0, 10)}T12:00:00`).toLocaleDateString('es-AR')
-}
-function dateTime(value) {
-  return new Date(value).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' })
 }
 function showFeedback(message, type = 'success') {
   feedback.message = message

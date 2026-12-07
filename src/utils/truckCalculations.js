@@ -22,16 +22,20 @@ export function truckConfiscations(truck) {
 }
 
 export function calculateTruckMetrics(truck) {
-  const netoGranja = calculateNet(truck?.pesos?.origen?.brutoKg, truck?.pesos?.origen?.taraKg)
+  const netoGranja = truck?.origenSap
+    ? numberValue(truck.pesos?.origen?.netoKg)
+    : calculateNet(truck?.pesos?.origen?.brutoKg, truck?.pesos?.origen?.taraKg)
   const netoReal = numberValue(truck?.pesos?.faena?.netoKg)
-  const netoPlanta = calculateNet(truck?.pesos?.planta?.brutoKg, truck?.pesos?.planta?.taraKg)
+  const netoPlanta = truck?.origenSap
+    ? numberValue(truck.pesos?.planta?.netoKg)
+    : calculateNet(truck?.pesos?.planta?.brutoKg, truck?.pesos?.planta?.taraKg)
   const diferenciaNetaGranjaPlanta = netoGranja - netoPlanta
   const diferenciaNetaRealPlanta = netoPlanta - netoReal
   const aves = numberValue(truck?.aves?.planta)
   const avesGranja = numberValue(truck?.aves?.origen)
   const muertos = numberValue(truck?.faena?.novedades?.muertas)
   const decomisos = truckConfiscations(truck)
-  const promedioGranja = safeDivide(netoGranja, aves)
+  const promedioGranja = safeDivide(netoGranja, avesGranja)
   const promedioReal = safeDivide(netoReal, aves)
   const promedioPlanta = safeDivide(netoPlanta, aves)
   const promedio = promedioGranja

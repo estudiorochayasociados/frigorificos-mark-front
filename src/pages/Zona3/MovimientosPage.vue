@@ -1,8 +1,16 @@
 <template>
   <q-page class="page-shell">
     <div class="page-content zone3-page">
-      <PageHeader class="stock-transfer-heading" title="Movimientos entre almacenes" description="Traslados internos de stock entre cámaras, depósitos o posiciones.">
-        <template #actions><button class="secondary-action" type="button" @click="openWarehouseTransfer"><Warehouse :size="18" /> Movimiento entre almacenes</button></template>
+      <PageHeader
+        class="stock-transfer-heading"
+        title="Movimientos entre almacenes"
+        description="Traslados internos de stock entre cámaras, depósitos o posiciones."
+      >
+        <template #actions
+          ><button class="secondary-action" type="button" @click="openWarehouseTransfer">
+            <Warehouse :size="18" /> Movimiento entre almacenes
+          </button></template
+        >
       </PageHeader>
 
       <ResponsiveDataTable
@@ -11,25 +19,29 @@
         :columns="movementColumns"
         :mobile-fields="movementCardFields"
       >
-          <template #desktop-body="props">
-            <q-tr :props="props">
-              <q-td key="stock" :props="props"
-                ><strong>{{ props.row.stockLabel }}</strong></q-td
-              >
-              <q-td key="quantity" :props="props">{{ number(props.row.quantity) }}</q-td>
-              <q-td key="origin" :props="props">{{ transferOrigin(props.row) }}</q-td>
-              <q-td key="destination" :props="props">{{ transferDestination(props.row) }}</q-td>
-              <q-td key="createdAt" :props="props">{{ dateTime(props.row.createdAt) }}</q-td>
-            </q-tr>
-          </template>
-          <template #mobile-leading><span class="document-icon"><Warehouse :size="19" /></span></template>
-          <template #mobile-title="{ row }">{{ row.stockLabel }}</template>
-          <template #mobile-subtitle="{ row }">{{ dateTime(row.createdAt) }}</template>
-          <template #empty><div class="zone3-empty">
-          <Warehouse :size="36" />
-          <strong>Sin movimientos registrados</strong>
-          <span>Usa el botón de la sección para registrar un traslado interno.</span>
-          </div></template>
+        <template #desktop-body="props">
+          <q-tr :props="props">
+            <q-td key="stock" :props="props"
+              ><strong>{{ props.row.stockLabel }}</strong></q-td
+            >
+            <q-td key="quantity" :props="props">{{ number(props.row.quantity) }}</q-td>
+            <q-td key="origin" :props="props">{{ transferOrigin(props.row) }}</q-td>
+            <q-td key="destination" :props="props">{{ transferDestination(props.row) }}</q-td>
+            <q-td key="createdAt" :props="props">{{ dateTime(props.row.createdAt) }}</q-td>
+          </q-tr>
+        </template>
+        <template #mobile-leading
+          ><span class="document-icon"><Warehouse :size="19" /></span
+        ></template>
+        <template #mobile-title="{ row }">{{ row.stockLabel }}</template>
+        <template #mobile-subtitle="{ row }">{{ dateTime(row.createdAt) }}</template>
+        <template #empty
+          ><div class="zone3-empty">
+            <Warehouse :size="36" />
+            <strong>Sin movimientos registrados</strong>
+            <span>Usa el botón de la sección para registrar un traslado interno.</span>
+          </div></template
+        >
       </ResponsiveDataTable>
     </div>
 
@@ -46,7 +58,12 @@
                 >
               </div>
             </div>
-            <button class="icon-action" type="button" aria-label="Cerrar movimiento" @click="stockTransferDialog = false">
+            <button
+              class="icon-action"
+              type="button"
+              aria-label="Cerrar movimiento"
+              @click="stockTransferDialog = false"
+            >
               <X :size="20" />
             </button>
           </header>

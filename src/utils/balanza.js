@@ -1,7 +1,22 @@
+import { isValidIsoDate } from './date.js'
+
+export function loteSenasaPorFecha(fecha) {
+  const fechaIso = String(fecha || '').trim()
+  if (!isValidIsoDate(fechaIso)) return ''
+  const anio = fechaIso.slice(0, 4)
+  const diaDelAnio = 1 + (Date.parse(fechaIso) - Date.parse(`${anio}-01-01`)) / 86_400_000
+  return `${String(diaDelAnio).padStart(3, '0')}${anio.slice(2)}`
+}
+
 export function emptyTruckForm() {
   return {
     id: null,
-    comercial: { marcaComercialId: '', loteSenasa: '', documentos: { dte: '', remito: '' } },
+    comercial: {
+      marcaComercialId: '',
+      proveedorPollo: null,
+      loteSenasa: '',
+      documentos: { dte: '', remito: '' },
+    },
     vehiculo: { chasis: '', acoplado: '' },
     pesos: {
       origen: { brutoKg: 0, taraKg: 0 },
@@ -15,7 +30,7 @@ export function emptyTruckForm() {
     },
     fechas: {
       ingreso: { fecha: new Date().toISOString().slice(0, 10), hora: '' },
-      egreso: { fecha: new Date().toISOString().slice(0, 10), hora: '' },
+      egreso: { fecha: '', hora: '' },
       inicioFaena: '',
       finFaena: '',
     },
@@ -51,6 +66,17 @@ export function truckStatusLabel(truck) {
 
 export function truckStatusClass(truck) {
   return truckStatusKey(truck) === 'faeneado' ? 'status-success' : 'status-warning'
+}
+
+export function truckSapAlert(truck) {
+  if (truck.sapDte?.envioPendiente || (truck.sapDte?.codigo && !truck.sapDte.enviadoEn)) {
+    return 'Envío del DTE a SAP pendiente'
+  }
+  if (truck.sapDte?.actualizacionPendiente) return 'Actualización del DTE en SAP pendiente'
+  if (truck.sapRemito?.recepcionConfirmadaEn && !truck.sapRemito.vinculadoEn) {
+    return 'Remito de compra en SAP pendiente'
+  }
+  return ''
 }
 
 export function truckClassificationKey(truck) {

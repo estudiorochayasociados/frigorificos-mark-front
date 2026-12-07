@@ -31,6 +31,43 @@
   opacity: 0.55;
 }
 
+.operation-table .truck-order-row > td {
+  position: relative;
+}
+
+.operation-table .truck-order-row > td::before,
+.operation-table .truck-order-row > td::after {
+  position: absolute;
+  z-index: 1;
+  inset-inline: 0;
+  height: 2px;
+  background: var(--brand);
+  content: '';
+  opacity: 0;
+  pointer-events: none;
+}
+
+.operation-table .truck-order-row > td::before {
+  inset-block-start: 0;
+}
+
+.operation-table .truck-order-row > td::after {
+  inset-block-end: 0;
+}
+
+.operation-table .truck-drop-before > td::before,
+.operation-table .truck-drop-after > td::after {
+  opacity: 1;
+  transition: opacity 125ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .operation-table .truck-drop-before > td::before,
+  .operation-table .truck-drop-after > td::after {
+    transition: none;
+  }
+}
+
 .order-cell {
   width: 82px;
 }
@@ -199,6 +236,39 @@
   font-size: 10px;
   font-weight: 700;
   white-space: nowrap;
+}
+
+.balanza-remito-link {
+  text-decoration: none;
+  vertical-align: middle;
+}
+
+.balanza-remito-link:hover {
+  text-decoration: underline;
+}
+
+.balanza-card-actions {
+  display: inline-flex;
+  gap: 4px;
+  margin-inline-start: auto;
+}
+
+.balanza-card-actions .table-icon-action {
+  min-width: 44px;
+  min-height: 44px;
+  justify-content: center;
+}
+
+.balanza-card-actions .table-icon-action:disabled {
+  border-color: var(--line);
+  color: var(--muted);
+  cursor: default;
+  opacity: 0.4;
+}
+
+.balanza-card-actions .table-icon-action:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
 }
 
 .status-active {
@@ -574,4 +644,3 @@
   background: var(--brand);
   color: var(--brand);
 }
-

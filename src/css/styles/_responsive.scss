@@ -244,14 +244,12 @@
     justify-content: center;
   }
 
-  .production-header-actions,
   .production-stage-heading,
   .split-actions {
     align-items: stretch;
     flex-direction: column;
   }
 
-  .production-header-actions .q-field,
   .production-stage-heading > .q-field,
   .production-stage-heading > .secondary-action {
     width: 100%;
@@ -332,7 +330,7 @@
   .consumption-summary,
   .consumption-planner,
   .output-tables-grid,
-.closure-output-tables,
+  .closure-output-tables,
   .production-filters,
   .date-range-filters,
   .mass-balance-inputs,
@@ -441,29 +439,6 @@
 
   .production-stage-actions > button {
     width: 100%;
-  }
-
-  .history-row {
-    grid-template-columns: 70px 1fr auto 18px;
-    gap: 8px;
-  }
-
-  .history-row > span:nth-child(3) {
-    display: none;
-  }
-
-  .history-detail-metrics,
-  .history-trucks > div {
-    grid-template-columns: 1fr;
-  }
-
-  .history-detail-metrics > div {
-    border-right: 0;
-    border-bottom: 1px solid var(--line);
-  }
-
-  .history-detail-metrics > div:last-child {
-    border-bottom: 0;
   }
 }
 

@@ -1,27 +1,17 @@
 import { ref } from 'vue'
-import { apiRequest } from '@/services/api'
+import {
+  listarCuentas as consultar,
+  crearCuenta,
+  actualizarCuenta,
+  eliminarCuenta,
+} from '@/api/cuentas'
 
 export function useCuentas() {
   const cuentas = ref([])
 
   async function listarCuentas() {
-    cuentas.value = await apiRequest('/cuentas')
+    cuentas.value = await consultar()
     return cuentas.value
-  }
-
-  function crearCuenta(datos) {
-    return apiRequest('/cuentas', { method: 'POST', body: JSON.stringify(datos) })
-  }
-
-  function actualizarCuenta(id, datos) {
-    return apiRequest(`/cuentas/${encodeURIComponent(id)}`, {
-      method: 'PATCH',
-      body: JSON.stringify(datos),
-    })
-  }
-
-  function eliminarCuenta(id) {
-    return apiRequest(`/cuentas/${encodeURIComponent(id)}`, { method: 'DELETE' })
   }
 
   return { cuentas, listarCuentas, crearCuenta, actualizarCuenta, eliminarCuenta }

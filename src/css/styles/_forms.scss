@@ -242,3 +242,24 @@
 
 .production-page {
 }
+.select-add-action {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  background: var(--soft-red);
+  color: var(--brand);
+  cursor: pointer;
+}
+
+.select-add-action:is(:hover, :focus-visible):not(:disabled) {
+  background: var(--brand);
+  color: white;
+}
+
+.select-add-action:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}

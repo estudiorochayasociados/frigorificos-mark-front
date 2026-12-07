@@ -7,41 +7,7 @@ import {
 } from 'vue-router'
 
 import routes from './routes.js'
-
-const authTokenKey = 'mark-auth-token'
-const accountKey = 'mark-auth-account'
-
-function currentAccount() {
-  try {
-    return JSON.parse(localStorage.getItem(accountKey) || 'null')
-  } catch {
-    return null
-  }
-}
-
-function tokenIsValid() {
-  const token = localStorage.getItem(authTokenKey)
-  if (!token) return false
-
-  try {
-    const payload = token.split('.')[1]
-    const normalizedPayload = payload.replace(/-/g, '+').replace(/_/g, '/')
-    const decodedPayload = atob(normalizedPayload.padEnd(Math.ceil(normalizedPayload.length / 4) * 4, '='))
-    const { exp } = JSON.parse(decodedPayload)
-    return Number.isFinite(exp) && exp * 1000 > Date.now()
-  } catch {
-    return false
-  }
-}
-
-function clearSession() {
-  localStorage.removeItem(authTokenKey)
-  localStorage.removeItem(accountKey)
-}
-
-function isFacundoRocha(account) {
-  return account?.nombre?.trim().toLocaleLowerCase('es-AR') === 'facundo rocha'
-}
+import { canAccessExpedition, clearSession, currentAccount, tokenIsValid } from '@/utils/session'
 
 /*
  * If not building with SSR mode, you can
@@ -78,7 +44,7 @@ export default defineRouter((/* { store, ssrContext } */) => {
       return '/'
     }
     if (to.meta.requiresAdmin && account?.rol !== 'admin') return '/balanza'
-    if (to.meta.requiresFacundo && !isFacundoRocha(account)) return '/balanza'
+    if (to.meta.requiresFacundo && !canAccessExpedition(account)) return '/balanza'
     if (to.meta.guestOnly && hasToken) return '/balanza'
   })
 

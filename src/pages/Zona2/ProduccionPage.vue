@@ -1,397 +1,98 @@
 <template>
   <q-page class="page-shell">
-    <div
-      v-if="showHistoryDetailPage && historyDetail"
-      class="page-content production-page page-content--narrow"
-    >
-      <section class="production-history-dialog page-panel">
-        <header class="dialog-header">
-          <div class="dialog-title-wrap">
-            <span class="dialog-icon"><History :size="20" /></span>
-            <div class="dialog-heading">
-              <h2 class="dialog-title">{{ historyDetail.brand }}</h2>
-              <span class="dialog-subtitle"
-                >Producción {{ shortDate(historyDetail.context.date) }}</span
-              >
-            </div>
-          </div>
-          <button class="icon-action" type="button" @click="goToHistory">
-            <X :size="20" />
-          </button>
-        </header>
-        <div class="history-detail-body">
-          <div class="history-detail-metrics">
-            <div>
-              <span>Entrada</span><strong>{{ number(historyTotals.birds) }} aves</strong>
-            </div>
-            <div>
-              <span>Consumo</span><strong>{{ number(historyConsumption) }} aves</strong>
-            </div>
-            <div>
-              <span>Terminado</span
-              ><strong>{{ number(totalBoxes(historyDetail.outputs)) }} cajas</strong>
-            </div>
-          </div>
-          <section>
-            <h3>Camiones y DTE</h3>
-            <div class="history-trucks">
-              <div v-for="truck in historyTrucks" :key="truck.id">
-                <strong>{{ truck.vehiculo?.chasis || '-' }}</strong
-                ><span>DTE {{ truck.comercial?.documentos?.dte || '-' }}</span
-                ><span>{{ number(consumptionFor(historyDetail, truck.id)) }} aves consumidas</span>
-              </div>
-            </div>
-          </section>
-          <section>
-            <h3>Calibres producidos</h3>
-            <div class="history-outputs">
-              <div v-for="output in historyDetail.outputs" :key="output.caliber">
-                <span>{{ output.caliber }}</span
-                ><strong>{{ number(output.boxes) }} cajas</strong>
-              </div>
-            </div>
-          </section>
-          <section>
-            <h3>Lote terminado</h3>
-            <div class="history-lot">
-              <strong>{{ historyDetail.finished?.lot || '-' }}</strong>
-              <span
-                >Fabricación {{ shortDate(historyDetail.finished?.manufactureDate) }} · Vencimiento
-                {{ shortDate(historyDetail.finished?.expirationDate) }}</span
-              >
-            </div>
-          </section>
-          <section>
-            <h3>Movimientos</h3>
-            <div class="audit-timeline">
-              <div v-for="event in []" :key="event.id">
-                <span></span>
-                <div>
-                  <strong>{{ event.label }}</strong
-                  ><small>{{ event.actor }} · {{ dateTime(event.at) }}</small>
-                </div>
-              </div>
-            </div>
-          </section>
-        </div>
+    <div class="page-content production-page">
+      <PageHeader
+        class="production-day-header"
+        title="Producciones del día"
+        description="Materia prima de SAP para Vía 1 y de Balanza para Vía 2."
+      />
+
+      <section class="date-range-filters" aria-label="Filtro de producciones">
+        <DateInput v-model="dateRange.desde" label="Desde" />
+        <DateInput v-model="dateRange.hasta" label="Hasta" />
+        <button class="secondary-action" type="button" @click="setTodayRange">Ver hoy</button>
+        <span v-if="!dateRangeValid" class="date-range-error"
+          >La fecha desde no puede ser posterior a la fecha hasta.</span
+        >
       </section>
-    </div>
 
-    <div v-else class="page-content production-page">
-      <template v-if="showMassBalance">
-        <PageHeader
-          title="Balance de masa"
-          description="Balance diario generado desde Balanza y Producción, con detalle por lote de entrada."
-        >
-          <template #actions>
-            <button
-              v-if="!selectedMassBalance"
-              class="primary-action"
-              type="button"
-              :disabled="balanceSourceTrucks.length === 0"
-              @click="createMassBalance"
-            >
-              Crear balance del día
-            </button>
-            <button v-else class="secondary-action" type="button" @click="deleteMassBalance">
-              Eliminar balance
-            </button>
-          </template>
-        </PageHeader>
+      <p v-if="sapLoadError" role="alert">
+        {{ sapLoadError }}
+        <button class="secondary-action" type="button" @click="dateLoadRetry++">
+          Reintentar SAP
+        </button>
+      </p>
 
-        <section v-if="selectedMassBalance" class="mass-balance-summary">
-          <article>
-            <span>Lotes de entrada</span><strong>{{ balanceLines.length }}</strong>
-          </article>
-          <article>
-            <span>Aves consumidas</span><strong>{{ number(balanceTotals.birdsToProcess) }}</strong>
-          </article>
-          <article>
-            <span>Kg de entrada</span><strong>{{ decimal(balanceTotals.inputKg) }} kg</strong>
-          </article>
-          <article>
-            <span>Salida por balance</span
-            ><strong>{{ decimal(balanceTotals.balanceOutputKg) }} kg</strong>
-          </article>
-          <article :class="{ 'mass-balance-difference': balanceTotals.differenceKg !== 0 }">
-            <span>Diferencia</span
-            ><strong>{{ signedDecimal(balanceTotals.differenceKg) }} kg</strong>
-          </article>
-        </section>
-
-        <section v-if="selectedMassBalance" class="mass-balance-card data-card">
-          <div class="data-card-header">
-            <div>
-              <h2>Lotes de entrada</h2>
-              <p>
-                Zona 1 aporta el DTE, lote, camión y novedades. Zona 2 aporta el consumo confirmado.
-              </p>
-            </div>
-          </div>
-          <div class="mass-balance-lines">
-            <article
-              v-for="line in balanceLines"
-              :key="line.record.truckId"
-              class="mass-balance-line"
-            >
-              <header>
+      <p v-if="loadingDateData" role="status">Cargando producciones…</p>
+      <p v-else-if="dateLoadError" role="alert">
+        {{ dateLoadError }}
+        <button class="secondary-action" type="button" @click="dateLoadRetry++">Reintentar</button>
+      </p>
+      <p v-if="loadingSap && !loadingDateData && !dateLoadError" role="status">
+        Consultando nuevas recepciones en SAP…
+      </p>
+      <ResponsiveDataTable
+        v-if="
+          dateRangeValid &&
+          !loadingDateData &&
+          !dateLoadError &&
+          (!loadingSap || dailyGroups.length)
+        "
+        class="production-list-card"
+        :row-key="(group) => `${group.brandId}:${group.date}`"
+        :rows="dailyGroups"
+        :columns="productionColumns"
+        :mobile-fields="productionCardFields"
+        clickable
+        @select="openProduction"
+      >
+        <template #desktop-body="props">
+          <q-tr :props="props" @click="openProduction(props.row)">
+            <q-td key="brand" :props="props">
+              <div class="client-cell">
+                <span class="truck-avatar"><Truck :size="19" /></span>
                 <div>
-                  <strong>{{ line.source.comercial?.loteSenasa || 'Sin lote' }}</strong
-                  ><small
-                    >DTE {{ line.source.comercial?.documentos?.dte || '-' }} ·
-                    {{ line.source.vehiculo?.chasis || 'Sin patente' }}</small
-                  >
-                </div>
-                <span>{{ line.source.comercial?.marcaComercial?.nombre || '-' }}</span>
-              </header>
-              <div class="mass-balance-source">
-                <div>
-                  <span>Aves ingresadas</span
-                  ><strong>{{ number(line.source.aves?.planta) }}</strong>
-                </div>
-                <div>
-                  <span>Muertos</span
-                  ><strong>{{ number(line.source.faena?.novedades?.muertas) }}</strong>
-                </div>
-                <div>
-                  <span>Decomisos</span><strong>{{ number(confiscationsFor(line.source)) }}</strong>
-                </div>
-                <div>
-                  <span>Consumo Zona 2</span><strong>{{ number(line.birdsToProcess) }}</strong>
+                  <strong>{{ props.row.brand }}</strong>
                 </div>
               </div>
-              <div class="mass-balance-inputs">
-                <NonNegativeInput
-                  v-model="line.record.averageWeight"
-                  outlined
-                  dense
-                  label="Peso promedio"
-                  suffix="kg"
-                />
-                <NonNegativeInput
-                  v-model="line.record.yieldPercent"
-                  outlined
-                  dense
-                  label="Rinde"
-                  suffix="%"
-                />
-                <NonNegativeInput
-                  v-model="line.record.absorptionPercent"
-                  outlined
-                  dense
-                  label="Absorción"
-                  suffix="%"
-                />
-                <NonNegativeInput
-                  v-model="line.record.visceraPercent"
-                  outlined
-                  dense
-                  label="Vísceras"
-                  suffix="%"
-                />
-                <NonNegativeInput
-                  v-model="line.record.featherPercent"
-                  outlined
-                  dense
-                  label="Plumas"
-                  suffix="%"
-                />
-              </div>
-              <div class="mass-balance-line-results">
-                <span
-                  >Entrada <strong>{{ decimal(line.metrics.inputKg) }} kg</strong></span
-                >
-                <span
-                  >Subproductos <strong>{{ decimal(line.metrics.byproductsKg) }} kg</strong></span
-                >
-                <span
-                  >Decomiso <strong>{{ decimal(line.metrics.confiscationKg) }} kg</strong></span
-                >
-                <span
-                  >Salida rinde <strong>{{ decimal(line.metrics.yieldOutputKg) }} kg</strong></span
-                >
-                <span
-                  >Salida balance
-                  <strong>{{ decimal(line.metrics.balanceOutputKg) }} kg</strong></span
-                >
-                <span :class="{ warning: line.metrics.differenceKg !== 0 }"
-                  >Diferencia
-                  <strong>{{ signedDecimal(line.metrics.differenceKg) }} kg</strong></span
+            </q-td>
+            <q-td key="trucks" :props="props">
+              <div class="production-truck-counts">
+                <strong>{{ number(props.row.trucks.length) }} total</strong>
+                <small
+                  >{{ number(whiteTruckCount(props.row)) }} Via 1 ·
+                  {{ number(blackTruckCount(props.row)) }} Via 2</small
                 >
               </div>
-            </article>
-          </div>
-        </section>
-
-        <section v-if="selectedMassBalance" class="mass-balance-card data-card">
-          <div class="data-card-header">
-            <div>
-              <h2>Producto terminado de Zona 2</h2>
-              <p>
-                Se muestra como registro del día; la maqueta todavía no distribuye esas cajas entre
-                lotes de entrada.
-              </p>
-            </div>
-          </div>
-          <div v-if="dailyFinishedLots.length" class="mass-balance-finished">
-            <div v-for="production in dailyFinishedLots" :key="production.id">
-              <strong>{{ production.finished?.lot || 'Sin lote' }}</strong
-              ><span>{{ brandNameFor(production) }}</span
-              ><span>{{ number(totalBoxes(production.outputs)) }} cajas</span>
-            </div>
-          </div>
-          <div v-else class="production-empty">
-            <PackageCheck :size="30" /><strong>Sin lotes terminados registrados</strong
-            ><span>Se completarán al cerrar la producción en Zona 2.</span>
-          </div>
-        </section>
-
-        <section v-else class="data-card mass-balance-empty">
-          <Calculator :size="36" />
-          <strong>No hay balance creado</strong>
-          <span v-if="balanceSourceTrucks.length"
-            >Se generará con {{ balanceSourceTrucks.length }} lote{{
-              balanceSourceTrucks.length === 1 ? '' : 's'
-            }}
-            de entrada de Zona 1.</span
-          >
-          <span v-else>No hay ingresos de Balanza finalizados para generar el balance.</span>
-        </section>
-      </template>
-
-      <template v-else-if="showHistory">
-        <PageHeader
-          title="Historial de producción"
-          description="Trazabilidad completa de entradas, consumos y producto terminado."
-        >
-          <template #actions
-            ><button class="secondary-action" type="button" @click="goToDashboard">
-              <ArrowLeft :size="17" /> Producciones del día
-            </button></template
-          >
-        </PageHeader>
-
-        <section class="production-filters">
-          <q-input v-model="historySearch" outlined dense label="Buscar marca, lote o DTE">
-            <template #prepend><Search :size="17" /></template>
-          </q-input>
-          <q-select
-            v-model="historyStatus"
-            outlined
-            dense
-            emit-value
-            map-options
-            label="Estado"
-            :options="historyStatusOptions"
-          />
-        </section>
-
-        <section class="data-card">
-          <div class="data-card-header">
-            <div class="title-row">
-              <h2>Producciones registradas</h2>
-              <span class="count-badge">{{ filteredHistory.length }}</span>
-            </div>
-          </div>
-          <div v-if="filteredHistory.length" class="production-history-list">
-            <button
-              v-for="production in filteredHistory"
-              :key="production.id"
-              class="history-row"
-              type="button"
-              @click="openHistoryDetail(production)"
-            >
-              <span class="history-date">{{ shortDate(production.context.date) }}</span>
-              <span class="history-main">
-                <strong>{{ brandNameFor(production) }}</strong>
-                <small>{{ totalBoxes(production.outputs) }} cajas</small>
+            </q-td>
+            <q-td key="entryDate" :props="props">{{ shortDate(props.row.date) }}</q-td>
+            <q-td key="processStatus" :props="props">
+              <span :class="['status-pill', processStatusClass(props.row)]">
+                {{ processStatusLabel(props.row) }}
               </span>
-              <span>{{ production.finished?.lot || 'Sin lote' }}</span>
-              <span :class="['status-pill', statusClass(production)]">
-                {{ statusLabel(production) }}
-              </span>
-              <ChevronRight :size="18" />
-            </button>
-          </div>
-          <div v-else class="production-empty">
-            <History :size="34" />
-            <strong>Sin producciones para mostrar</strong>
-            <span>Ajusta los filtros o inicia una producción.</span>
-          </div>
-        </section>
-      </template>
-
-      <template v-else>
-        <PageHeader
-          class="production-day-header"
-          title="Producciones del día"
-          description="Datos recibidos automáticamente desde Balanza."
-        />
-
-        <section class="date-range-filters" aria-label="Filtro de producciones">
-          <DateInput v-model="dateRange.desde" label="Desde" />
-          <DateInput v-model="dateRange.hasta" label="Hasta" />
-          <button class="secondary-action" type="button" @click="setTodayRange">Ver hoy</button>
-          <span v-if="!dateRangeValid" class="date-range-error"
-            >La fecha desde no puede ser posterior a la fecha hasta.</span
-          >
-        </section>
-
-        <ResponsiveDataTable
-          class="production-list-card"
-          row-key="brand"
-          :rows="dailyGroups"
-          :columns="productionColumns"
-          :mobile-fields="productionCardFields"
-          clickable
-          @select="openProduction"
+            </q-td>
+          </q-tr>
+        </template>
+        <template #mobile-leading
+          ><span class="truck-avatar"><Truck :size="19" /></span
+        ></template>
+        <template #mobile-title="{ row }">{{ row.brand }}</template>
+        <template #mobile-subtitle>Marca comercial</template>
+        <template #mobile-status="{ row }"
+          ><span :class="['status-pill', processStatusClass(row)]">{{
+            processStatusLabel(row)
+          }}</span></template
         >
-          <template #desktop-body="props">
-            <q-tr :props="props" @click="openProduction(props.row)">
-              <q-td key="brand" :props="props">
-                <div class="client-cell">
-                  <span class="truck-avatar"><Truck :size="19" /></span>
-                  <div>
-                    <strong>{{ props.row.brand }}</strong>
-                  </div>
-                </div>
-              </q-td>
-              <q-td key="trucks" :props="props">
-                <div class="production-truck-counts">
-                  <strong>{{ number(props.row.trucks.length) }} total</strong>
-                  <small
-                    >{{ number(whiteTruckCount(props.row)) }} Via 1 ·
-                    {{ number(blackTruckCount(props.row)) }} Via 2</small
-                  >
-                </div>
-              </q-td>
-              <q-td key="entryDate" :props="props">{{ shortDate(props.row.date) }}</q-td>
-              <q-td key="processStatus" :props="props">
-                <span :class="['status-pill', processStatusClass(props.row)]">
-                  {{ processStatusLabel(props.row) }}
-                </span>
-              </q-td>
-            </q-tr>
-          </template>
-          <template #mobile-leading
-            ><span class="truck-avatar"><Truck :size="19" /></span
-          ></template>
-          <template #mobile-title="{ row }">{{ row.brand }}</template>
-          <template #mobile-subtitle>Marca comercial</template>
-          <template #mobile-status="{ row }"
-            ><span :class="['status-pill', processStatusClass(row)]">{{
-              processStatusLabel(row)
-            }}</span></template
-          >
-          <template #empty
-            ><div class="production-empty">
-              <Truck :size="36" />
-              <strong>No hay camiones disponibles</strong>
-              <span>Los ingresos aparecerán aquí cuando Zona 1 los registre en Balanza.</span>
-            </div></template
-          >
-        </ResponsiveDataTable>
-      </template>
+        <template #empty
+          ><div class="production-empty">
+            <Truck :size="36" />
+            <strong>No hay camiones disponibles</strong>
+            <span
+              >Vía 1 requiere un remito vinculado en SAP. Vía 2 toma los ingresos de Balanza.</span
+            >
+          </div></template
+        >
+      </ResponsiveDataTable>
     </div>
 
     <div v-if="feedback.message" :class="['feedback-toast', `feedback-toast--${feedback.type}`]">
@@ -403,72 +104,38 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import NonNegativeInput from '@/components/NonNegativeInput.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import ResponsiveDataTable from '@/components/ResponsiveDataTable.vue'
 import DateInput from '@/components/DateInput.vue'
-import { useBalancesMasa } from '@/composables/useBalancesMasa'
-import { useCamiones } from '@/composables/useCamiones'
-import { useProducciones } from '@/composables/useProducciones'
+import { listarCamiones } from '@/api/camiones'
 import {
-  AlertCircle,
-  Calculator,
-  CheckCircle2,
-  ChevronRight,
-  History,
-  PackageCheck,
-  Search,
-  Truck,
-  X,
-} from '@lucide/vue'
+  listarProducciones,
+  listarMateriaPrimaSap,
+  crearProduccion,
+  agregarCamiones,
+} from '@/api/producciones'
+import { AlertCircle, CheckCircle2, Truck } from '@lucide/vue'
 import { truckClassificationKey } from '@/utils/balanza'
-import {
-  dateInRange,
-  dateRangeFromQuery,
-  isValidDateRange,
-  isSingleDateRange,
-  todayIsoDate,
-} from '@/utils/date'
-import {
-  consumedByTruck,
-  groupTrucksByBrand,
-  outputRowsByType,
-  productionDateForTruck,
-  productionStatusLabel,
-  totalOutputBoxes,
-  truckAvailableBirds,
-  truckBirds,
-  truckConfiscations,
-  truckReadyForProduction,
-} from '@/utils/production'
+import { dateRangeFromQuery, isValidDateRange, todayIsoDate } from '@/utils/date'
+import { groupTrucksByBrand } from '@/utils/production'
 
 const route = useRoute()
 const router = useRouter()
 const today = todayIsoDate()
-const { camiones: trucks, listarCamiones } = useCamiones()
-const { listarProducciones, crearProduccion, agregarCamiones } = useProducciones()
-const { listarBalances, crearBalance, eliminarBalance } = useBalancesMasa()
+const localTrucks = ref([])
+const sapTrucks = ref([])
 const productions = ref([])
-const massBalances = ref([])
 const dateRange = reactive(dateRangeFromQuery(route.query, today))
-const historySearch = ref('')
-const historyStatus = ref('all')
+const loadingDateData = ref(false)
+const loadingSap = ref(false)
+const dateLoadError = ref('')
+const sapLoadError = ref('')
+const dateLoadRetry = ref(0)
 const feedback = reactive({ message: '', type: 'success' })
 const dateRangeValid = computed(() => isValidDateRange(dateRange.desde, dateRange.hasta))
-const singleDateSelected = computed(() => isSingleDateRange(dateRange))
 
-onMounted(async () => {
-  await loadDateData()
-})
-
-const historyStatusOptions = [
-  { label: 'Todos', value: 'all' },
-  { label: 'En proceso', value: 'in_process' },
-  { label: 'Borrador', value: 'draft' },
-  { label: 'Finalizada', value: 'completed' },
-]
 const productionColumns = [
   { name: 'brand', label: 'Marca', field: 'brand', align: 'left' },
   { name: 'trucks', label: 'Camiones', field: (row) => row.trucks.length, align: 'left' },
@@ -492,117 +159,39 @@ const productionCardFields = [
   { label: 'Via 2', value: (group) => number(blackTruckCount(group)) },
 ]
 
-const showHistory = computed(() => false)
-const showMassBalance = computed(() => false)
-const showHistoryDetailPage = computed(() => false)
-const dailyGroups = computed(() => groupTrucksByBrand(trucks.value, dateRange))
-const filteredHistory = computed(() => {
-  const term = historySearch.value.trim().toLocaleLowerCase('es')
-  return [...productions.value]
-    .filter(
-      (production) => historyStatus.value === 'all' || production.status === historyStatus.value,
-    )
-    .filter((production) => {
-      if (!term) return true
-      const truckTerms = production.entries
-        .map((id) => truckDataFor(production, id)?.comercial?.documentos?.dte || '')
-        .join(' ')
-      return `${brandNameFor(production)} ${production.finished?.lot || ''} ${truckTerms}`
-        .toLocaleLowerCase('es')
-        .includes(term)
-    })
-    .sort((left, right) =>
-      `${right.context.date}${right.updatedAt}`.localeCompare(
-        `${left.context.date}${left.updatedAt}`,
-      ),
-    )
+const dailyGroups = computed(() => {
+  const entries = productions.value.flatMap((production) => production.entries)
+  const assigned = new Set(entries.map(({ truckId }) => truckId))
+  const trucks = new Map(
+    localTrucks.value
+      .filter((truck) => truckClassificationKey(truck) === 'negro' || assigned.has(truck.id))
+      .map((truck) => [truck.id, truck]),
+  )
+  for (const truck of sapTrucks.value) trucks.set(truck.id, truck)
+  for (const { truckId, sapReceipt } of entries) {
+    if (sapReceipt) trucks.set(truckId, { ...sapReceipt, id: truckId })
+  }
+  return groupTrucksByBrand([...trucks.values()], dateRange)
 })
-const historyDetail = computed(() =>
-  productions.value.find((production) => production.id === route.query.id),
-)
-const historyTrucks = computed(
-  () =>
-    historyDetail.value?.entries
-      .map(({ truckId }) => truckDataFor(historyDetail.value, truckId))
-      .filter(Boolean) || [],
-)
-const historyTotals = computed(() => totalsFor(historyTrucks.value))
-const historyConsumption = computed(() =>
-  (historyDetail.value?.entries || []).reduce(
-    (total, entry) => total + Number(entry.consumedBirds || 0),
-    0,
-  ),
-)
-const balanceSourceTrucks = computed(() =>
-  trucks.value
-    .filter(
-      (truck) =>
-        dateInRange(productionDateForTruck(truck), dateRange) &&
-        Boolean(truck.faena?.confirmadaEn) &&
-        truckReadyForProduction(truck),
-    )
-    .sort(
-      (left, right) =>
-        Number(left.operacion?.ordenProduccion || 0) -
-        Number(right.operacion?.ordenProduccion || 0),
-    ),
-)
-const selectedMassBalance = computed(() =>
-  singleDateSelected.value
-    ? massBalances.value.find((balance) => balance.date === dateRange.desde)
-    : undefined,
-)
-const confirmedConsumption = computed(() => consumedByTruck(productions.value))
-const balanceLines = computed(() =>
-  (selectedMassBalance.value?.lines || []).map((line) => {
-    const source = trucks.value.find((truck) => truck.id === line.truckId) || line.source
-    const birdsToProcess = Number(confirmedConsumption.value[line.truckId] || 0)
-    return {
-      record: line,
-      source,
-      birdsToProcess,
-      metrics: calculateBalanceLine({
-        ...line,
-        birdsToProcess,
-        decomisos: confiscationsFor(source),
-      }),
-    }
-  }),
-)
-const balanceTotals = computed(() =>
-  balanceLines.value.reduce(
-    (totals, line) => {
-      totals.birdsToProcess += line.birdsToProcess
-      totals.inputKg += line.metrics.inputKg
-      totals.balanceOutputKg += line.metrics.balanceOutputKg
-      totals.differenceKg += line.metrics.differenceKg
-      return totals
-    },
-    { birdsToProcess: 0, inputKg: 0, balanceOutputKg: 0, differenceKg: 0 },
-  ),
-)
-const dailyFinishedLots = computed(() =>
-  productions.value.filter(
-    (production) =>
-      dateInRange(production.context.date, dateRange) && production.status === 'completed',
-  ),
-)
 
 watch(
-  () => [dateRange.desde, dateRange.hasta],
-  async (range, previousRange) => {
-    if (range.join('|') === previousRange.join('|') || !dateRangeValid.value) return
-    await loadDateData()
-    if (!showHistory.value && !showMassBalance.value) {
-      router.replace({
-        path: '/produccion',
-        query:
-          dateRange.desde === today && dateRange.hasta === today
-            ? {}
-            : { desde: dateRange.desde, hasta: dateRange.hasta },
-      })
-    }
+  () => [dateRange.desde, dateRange.hasta, dateLoadRetry.value],
+  async ([desde, hasta], previousRange, onCleanup) => {
+    loadingDateData.value = false
+    loadingSap.value = false
+    dateLoadError.value = ''
+    sapLoadError.value = ''
+    if (!dateRangeValid.value || route.path !== '/produccion') return
+    const request = new AbortController()
+    onCleanup(() => request.abort())
+    await loadDateData({ desde, hasta }, request.signal)
+    if (request.signal.aborted || !previousRange?.length || route.path !== '/produccion') return
+    router.replace({
+      path: '/produccion',
+      query: desde === today && hasta === today ? {} : { desde, hasta },
+    })
   },
+  { immediate: true },
 )
 watch(
   () => [route.query.desde, route.query.hasta, route.query.date],
@@ -613,21 +202,36 @@ watch(
   },
 )
 
-async function loadDateData() {
+async function loadDateData(range, signal) {
+  loadingDateData.value = true
+  localTrucks.value = []
+  sapTrucks.value = []
   productions.value = []
-  massBalances.value = []
+  void loadSapReceipts(range, signal)
   try {
-    const [camiones, producciones, balances] = await Promise.all([
-      listarCamiones(dateRange),
-      listarProducciones(dateRange),
-      listarBalances(dateRange),
+    const [camiones, producciones] = await Promise.all([
+      listarCamiones(range, signal),
+      listarProducciones(range, signal),
     ])
+    if (signal.aborted) return
     productions.value = producciones.map(productionViewModel)
-    massBalances.value = balances.map(balanceViewModel)
-    return camiones
+    localTrucks.value = camiones
   } catch (error) {
-    showFeedback(error.message, 'error')
-    return []
+    if (!signal.aborted && error.name !== 'AbortError') dateLoadError.value = error.message
+  } finally {
+    if (!signal.aborted) loadingDateData.value = false
+  }
+}
+
+async function loadSapReceipts(range, signal) {
+  loadingSap.value = true
+  try {
+    const receipts = await listarMateriaPrimaSap(range, signal)
+    if (!signal.aborted) sapTrucks.value = receipts
+  } catch (error) {
+    if (!signal.aborted) sapLoadError.value = error.message
+  } finally {
+    if (!signal.aborted) loadingSap.value = false
   }
 }
 
@@ -641,95 +245,6 @@ function productionViewModel(production) {
     ...production,
     context: production.context || { date: '', brand: {} },
     entries: production.entries || [],
-    outputs: production.outputs || [],
-    normalOutputs: outputRowsByType(production.outputs, 'normal'),
-    bOutputs: outputRowsByType(production.outputs, 'b'),
-    bTrozadoOutputs: outputRowsByType(production.outputs, 'b_trozado'),
-  }
-}
-
-function balanceViewModel(balance) {
-  return {
-    ...balance,
-    lines: (balance.lines || []).map((line) => ({
-      ...line,
-      source: line.source || {},
-      averageWeight: nonNegative(line.averageWeight),
-      yieldPercent: nonNegative(line.yieldPercent),
-      absorptionPercent: nonNegative(line.absorptionPercent || 8),
-      visceraPercent: nonNegative(line.visceraPercent || 15),
-      featherPercent: nonNegative(line.featherPercent || 8),
-    })),
-  }
-}
-
-async function createMassBalance() {
-  if (selectedMassBalance.value) return
-  if (!singleDateSelected.value)
-    return showFeedback('Seleccioná una sola fecha para crear el balance diario', 'error')
-  if (balanceSourceTrucks.value.length === 0)
-    return showFeedback('No hay lotes de entrada disponibles', 'error')
-
-  try {
-    const balance = await crearBalance({
-      date: dateRange.desde,
-      general: {
-        yieldPercent: 0,
-        absorptionPercent: 8,
-        subproductsKg: 0,
-        visceraPercent: 15,
-        featherPercent: 8,
-      },
-      lines: balanceSourceTrucks.value.map((truck) => ({
-        truckId: truck.id,
-        source: { ...truck },
-        averageWeight: 0,
-        yieldPercent: 0,
-        absorptionPercent: 8,
-        visceraPercent: 15,
-        featherPercent: 8,
-      })),
-    })
-    massBalances.value.push(balanceViewModel(balance))
-    showFeedback('Balance diario creado y guardado en la base de datos')
-  } catch (error) {
-    showFeedback(error.message, 'error')
-  }
-}
-
-async function deleteMassBalance() {
-  const index = massBalances.value.findIndex((balance) => balance.date === dateRange.desde)
-  if (index < 0) return
-  try {
-    await eliminarBalance(massBalances.value[index].id)
-    massBalances.value.splice(index, 1)
-    showFeedback('Balance diario eliminado')
-  } catch (error) {
-    showFeedback(error.message, 'error')
-  }
-}
-
-function calculateBalanceLine(line) {
-  const birdsToProcess = nonNegative(line.birdsToProcess)
-  const averageWeight = nonNegative(line.averageWeight)
-  const inputKg = birdsToProcess * averageWeight
-  const absorptionKg = inputKg * (nonNegative(line.absorptionPercent) / 100)
-  const visceraKg = inputKg * (nonNegative(line.visceraPercent) / 100)
-  const featherKg = inputKg * (nonNegative(line.featherPercent) / 100)
-  const byproductsKg = visceraKg + featherKg
-  const confiscationKg = averageWeight * nonNegative(line.decomisos)
-  const yieldOutputKg = inputKg * (nonNegative(line.yieldPercent) / 100)
-  const balanceOutputKg = inputKg + absorptionKg - byproductsKg - confiscationKg
-  return {
-    inputKg,
-    absorptionKg,
-    visceraKg,
-    featherKg,
-    byproductsKg,
-    confiscationKg,
-    yieldOutputKg,
-    balanceOutputKg,
-    differenceKg: balanceOutputKg - yieldOutputKg,
   }
 }
 
@@ -747,6 +262,13 @@ function productionFor(group) {
   return matches.at(-1)
 }
 
+function seleccionDeIngresos(trucks) {
+  return {
+    truckIds: trucks.filter((truck) => !truck.origenSap).map(({ id }) => id),
+    sapCodes: trucks.filter((truck) => truck.origenSap).map(({ sapDte }) => sapDte.codigo),
+  }
+}
+
 async function openProduction(group) {
   let production = productionFor(group)
   if (!production) {
@@ -762,7 +284,7 @@ async function openProduction(group) {
         await crearProduccion({
           date: group.date,
           brandId: group.brandId,
-          truckIds: productionTrucks.map((truck) => truck.id),
+          ...seleccionDeIngresos(productionTrucks),
         }),
       )
       productions.value.push(production)
@@ -770,7 +292,7 @@ async function openProduction(group) {
       showFeedback(error.message, 'error')
       return
     }
-  } else if (production.status !== 'completed') {
+  } else if (production.status !== 'completed' && !production.productionConfirmedAt) {
     const occupiedTruckIds = new Set(
       productions.value.flatMap((item) => item.entries.map(({ truckId }) => truckId)),
     )
@@ -781,11 +303,22 @@ async function openProduction(group) {
     )
     if (addedTrucks.length) {
       try {
+        const nuevos = seleccionDeIngresos(addedTrucks)
         production = productionViewModel(
-          await agregarCamiones(production.id, [
-            ...production.entries.map(({ truckId }) => truckId),
-            ...addedTrucks.map((truck) => truck.id),
-          ]),
+          await agregarCamiones(production.id, {
+            truckIds: [
+              ...production.entries
+                .filter((entry) => !entry.sapReceipt)
+                .map(({ truckId }) => truckId),
+              ...nuevos.truckIds,
+            ],
+            sapCodes: [
+              ...production.entries
+                .filter((entry) => entry.sapReceipt)
+                .map(({ sapReceipt }) => sapReceipt.sapDte.codigo),
+              ...nuevos.sapCodes,
+            ],
+          }),
         )
         const index = productions.value.findIndex((item) => item.id === production.id)
         if (index >= 0) productions.value[index] = production
@@ -812,31 +345,6 @@ function nextStepFor(production) {
   return 'ingreso'
 }
 
-function goToDashboard() {
-  router.push({
-    path: '/produccion',
-    query:
-      dateRange.desde === today && dateRange.hasta === today
-        ? {}
-        : { desde: dateRange.desde, hasta: dateRange.hasta },
-  })
-}
-
-function goToHistory() {
-  router.push({ path: '/produccion/historial' })
-}
-
-function openHistoryDetail(production) {
-  router.push({ path: '/produccion/historial', query: { id: production.id } })
-}
-
-function truckDataFor(production, truckId) {
-  return trucks.value.find((truck) => truck.id === truckId)
-}
-function consumptionFor(production, truckId) {
-  return production?.entries?.find((entry) => entry.truckId === truckId)?.consumedBirds || 0
-}
-
 function blackTruckCount(group) {
   return truckTypeCount(group, 'negro')
 }
@@ -849,38 +357,6 @@ function truckTypeCount(group, type) {
   return group.trucks.filter((truck) => truckClassificationKey(truck) === type).length
 }
 
-function totalsFor(list) {
-  return list.reduce(
-    (totals, truck) => {
-      totals.birds += birdsFor(truck)
-      totals.deaths += Math.max(0, Number(truck.faena?.novedades?.muertas || 0))
-      totals.confiscations += confiscationsFor(truck)
-      totals.available += truckAvailableBirds(truck)
-      return totals
-    },
-    { birds: 0, deaths: 0, confiscations: 0, available: 0 },
-  )
-}
-
-function birdsFor(truck) {
-  return truckBirds(truck)
-}
-function confiscationsFor(truck) {
-  return truckConfiscations(truck)
-}
-function totalBoxes(outputs) {
-  return totalOutputBoxes(outputs)
-}
-function statusLabel(production) {
-  return productionStatusLabel(production)
-}
-function statusClass(production) {
-  return !production
-    ? 'status-warning'
-    : production.status === 'completed'
-      ? 'status-success'
-      : 'status-active'
-}
 function processStatusLabel(group) {
   const production = productionFor(group)
   if (production?.status === 'completed') return 'Finalizada'
@@ -901,34 +377,12 @@ function processStatusClass(group) {
       ? 'status-success'
       : 'status-active'
 }
-function brandNameFor(production) {
-  return production?.context?.brand?.nombre || '-'
-}
 function number(value) {
-  return nonNegative(value).toLocaleString('es-AR')
-}
-function decimal(value) {
-  return nonNegative(value).toLocaleString('es-AR', {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 3,
-  })
-}
-function signedDecimal(value) {
-  const numeric = Number(value || 0)
-  return `${numeric > 0 ? '+' : ''}${numeric.toLocaleString('es-AR', {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 3,
-  })}`
-}
-function nonNegative(value) {
-  return Math.max(0, Number(value || 0))
+  return Math.max(0, Number(value || 0)).toLocaleString('es-AR')
 }
 function shortDate(value) {
   if (!value) return '-'
   return new Date(`${value.slice(0, 10)}T12:00:00`).toLocaleDateString('es-AR')
-}
-function dateTime(value) {
-  return new Date(value).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' })
 }
 function showFeedback(message, type = 'success') {
   feedback.message = message

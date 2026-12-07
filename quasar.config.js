@@ -5,6 +5,38 @@ export default defineConfig((ctx) => ({
   css: ['app.scss'],
   extras: ['roboto-font', 'material-icons'],
   build: {
+    env: {
+      file: ctx.dev ? '.env.dev' : '.env.prod',
+      clientPrefix: ['QCLI_', 'VITE_'],
+      filter(values, type) {
+        if (type === 'backend') return values
+        return Object.fromEntries(
+          Object.entries(values).filter(
+            ([key]) =>
+              key === 'import.meta.env.VITE_API_URL' || key.startsWith('import.meta.env.QCLI_'),
+          ),
+        )
+      },
+    },
+    extendViteConf(viteConf) {
+      const definedUrl = viteConf.define['import.meta.env.VITE_API_URL']
+      const value = definedUrl && JSON.parse(definedUrl)
+      const url = typeof value === 'string' && URL.canParse(value) ? new URL(value) : null
+
+      if (
+        !url ||
+        !['http:', 'https:'].includes(url.protocol) ||
+        url.username ||
+        url.password ||
+        url.search ||
+        url.hash
+      ) {
+        const envFile = ctx.dev ? '.env.dev' : '.env.prod'
+        throw new Error(
+          `Configurá VITE_API_URL con una URL HTTP(S) válida en ${envFile} o en el entorno.`,
+        )
+      }
+    },
     vueRouterMode: ctx.mode.capacitor ? 'hash' : 'history',
     publicPath: '/',
     versionName: Date.now().toString(),

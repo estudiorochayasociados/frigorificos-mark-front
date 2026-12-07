@@ -184,6 +184,7 @@ function passwordRule(value) {
 }
 
 async function saveUser() {
+  if (saving.value) return
   const datos = {
     nombre: form.nombre.trim(),
     correo: form.correo.trim(),
@@ -238,29 +239,4 @@ function showFeedback(message, type = 'success') {
 }
 </script>
 
-<style scoped lang="scss">
-.user-avatar {
-  display: grid;
-  width: 36px;
-  height: 36px;
-  place-items: center;
-  border-radius: 10px;
-  background: var(--soft-red);
-  color: var(--brand);
-}
-
-.user-dialog {
-  width: min(440px, calc(100vw - 32px));
-}
-
-.user-dialog-fields {
-  display: grid;
-  gap: 14px;
-}
-
-.empty-state {
-  padding: 36px 20px;
-  color: var(--muted);
-  text-align: center;
-}
-</style>
+<style scoped lang="scss" src="./UsuariosPage.scss"></style>

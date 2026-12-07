@@ -1,5 +1,10 @@
 import { ref } from 'vue'
-import { apiRequest } from '@/services/api'
+import {
+  listarMarcasComerciales as consultar,
+  crearMarcaComercial,
+  actualizarMarcaComercial,
+  eliminarMarcaComercial,
+} from '@/api/marcasComerciales'
 
 export function useMarcasComerciales() {
   const marcas = ref([])
@@ -8,26 +13,11 @@ export function useMarcasComerciales() {
   async function listarMarcasComerciales() {
     cargando.value = true
     try {
-      marcas.value = await apiRequest('/marcas-comerciales')
+      marcas.value = await consultar()
       return marcas.value
     } finally {
       cargando.value = false
     }
-  }
-
-  function crearMarcaComercial(datos) {
-    return apiRequest('/marcas-comerciales', { method: 'POST', body: JSON.stringify(datos) })
-  }
-
-  function actualizarMarcaComercial(id, datos) {
-    return apiRequest(`/marcas-comerciales/${encodeURIComponent(id)}`, {
-      method: 'PATCH',
-      body: JSON.stringify(datos),
-    })
-  }
-
-  function eliminarMarcaComercial(id) {
-    return apiRequest(`/marcas-comerciales/${encodeURIComponent(id)}`, { method: 'DELETE' })
   }
 
   return {

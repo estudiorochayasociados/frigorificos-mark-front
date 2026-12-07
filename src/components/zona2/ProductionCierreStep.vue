@@ -15,50 +15,61 @@
             <div class="output-table-head">
               <span>Cajones</span><span>Producción</span><span>Aves</span>
             </div>
-      <section class="output-table-group">
-        <div class="closure-output-section-title">Cajas normales</div>
-          <div v-for="output in producedOutputs" :key="output.caliber" class="output-table-row">
-            <strong class="closure-output-quantity">{{ number(output.boxes) }}</strong>
-            <div class="output-calculation">
-              {{ number(output.boxes) }} cajones de calibre {{ output.caliber }}
-            </div>
-            <strong class="closure-output-birds">{{ number(outputBirds(output)) }} aves</strong>
-          </div>
-          <div class="output-table-row output-table-row--total">
-            <span>Total</span><strong>{{ number(totalBoxes(production.normalOutputs)) }} cajones</strong
-            ><strong>{{ number(totalOutputBirds(production.normalOutputs)) }} aves</strong>
-          </div>
-      </section>
+            <section class="output-table-group">
+              <div class="closure-output-section-title">Cajas normales</div>
+              <div v-for="output in producedOutputs" :key="output.caliber" class="output-table-row">
+                <strong class="closure-output-quantity">{{ number(output.boxes) }}</strong>
+                <div class="output-calculation">
+                  {{ number(output.boxes) }} cajones de calibre {{ output.caliber }}
+                </div>
+                <strong class="closure-output-birds">{{ number(outputBirds(output)) }} aves</strong>
+              </div>
+              <div class="output-table-row output-table-row--total">
+                <span>Total</span
+                ><strong>{{ number(totalBoxes(production.normalOutputs)) }} cajones</strong
+                ><strong>{{ number(totalOutputBirds(production.normalOutputs)) }} aves</strong>
+              </div>
+            </section>
 
-      <section class="output-table-group">
-        <div class="closure-output-section-title">Cajas B</div>
-          <div v-for="output in producedOutputsB" :key="output.caliber" class="output-table-row">
-            <strong class="closure-output-quantity">{{ number(output.boxes) }}</strong>
-            <div class="output-calculation">
-              {{ number(output.boxes) }} cajones de calibre B {{ output.caliber }}
-            </div>
-            <strong class="closure-output-birds">{{ number(outputBirds(output)) }} aves</strong>
-          </div>
-          <div class="output-table-row output-table-row--total">
-            <span>Total</span><strong>{{ number(totalBoxes(production.bOutputs)) }} cajones</strong
-            ><strong>{{ number(totalOutputBirds(production.bOutputs)) }} aves</strong>
-          </div>
-      </section>
+            <section class="output-table-group">
+              <div class="closure-output-section-title">Cajas B</div>
+              <div
+                v-for="output in producedOutputsB"
+                :key="output.caliber"
+                class="output-table-row"
+              >
+                <strong class="closure-output-quantity">{{ number(output.boxes) }}</strong>
+                <div class="output-calculation">
+                  {{ number(output.boxes) }} cajones de calibre B {{ output.caliber }}
+                </div>
+                <strong class="closure-output-birds">{{ number(outputBirds(output)) }} aves</strong>
+              </div>
+              <div class="output-table-row output-table-row--total">
+                <span>Total</span
+                ><strong>{{ number(totalBoxes(production.bOutputs)) }} cajones</strong
+                ><strong>{{ number(totalOutputBirds(production.bOutputs)) }} aves</strong>
+              </div>
+            </section>
 
-      <section class="output-table-group">
-        <div class="closure-output-section-title">Cajas B · Pollo trozado</div>
-          <div v-for="output in producedOutputsBTrozado" :key="output.caliber" class="output-table-row">
-            <strong class="closure-output-quantity">{{ number(output.boxes) }}</strong>
-            <div class="output-calculation">
-              {{ number(output.boxes) }} cajones de calibre B {{ output.caliber }}
-            </div>
-            <strong class="closure-output-birds">{{ number(outputBirds(output)) }} aves</strong>
-          </div>
-          <div class="output-table-row output-table-row--total">
-            <span>Total</span><strong>{{ number(totalBoxes(production.bTrozadoOutputs)) }} cajones</strong
-            ><strong>{{ number(totalOutputBirds(production.bTrozadoOutputs)) }} aves</strong>
-          </div>
-      </section>
+            <section class="output-table-group">
+              <div class="closure-output-section-title">Cajas B · Pollo trozado</div>
+              <div
+                v-for="output in producedOutputsBTrozado"
+                :key="output.caliber"
+                class="output-table-row"
+              >
+                <strong class="closure-output-quantity">{{ number(output.boxes) }}</strong>
+                <div class="output-calculation">
+                  {{ number(output.boxes) }} cajones de calibre B {{ output.caliber }}
+                </div>
+                <strong class="closure-output-birds">{{ number(outputBirds(output)) }} aves</strong>
+              </div>
+              <div class="output-table-row output-table-row--total">
+                <span>Total</span
+                ><strong>{{ number(totalBoxes(production.bTrozadoOutputs)) }} cajones</strong
+                ><strong>{{ number(totalOutputBirds(production.bTrozadoOutputs)) }} aves</strong>
+              </div>
+            </section>
             <div class="output-table-row output-table-row--grand-total">
               <span>Total producción</span>
               <strong>
@@ -90,33 +101,33 @@
         </div>
 
         <div class="closure-summary">
-        <section class="closure-summary-section">
-          <h3>Entrada</h3>
-          <div class="closure-summary-row">
-            <span>Muertos</span><strong>{{ number(activeTotals.deaths) }}</strong>
-          </div>
-          <div class="closure-summary-row">
-            <span>Decomisos</span><strong>{{ number(activeTotals.confiscations) }}</strong>
-          </div>
-        </section>
-        <section class="closure-summary-section">
-          <h3>Rinde</h3>
-          <div class="closure-summary-row">
-            <span>Kg totales</span><strong>{{ number(yieldSummary.faenaKg) }} kg</strong>
-          </div>
-          <div class="closure-summary-row">
-            <span>Neto granja</span><strong>{{ number(yieldSummary.netoGranja) }} kg</strong>
-          </div>
-          <div class="closure-summary-row closure-summary-row--total">
-            <span>Rinde granja</span><strong>{{ percentage(yieldSummary.rindeGranja) }}</strong>
-          </div>
-          <div class="closure-summary-row">
-            <span>Neto planta</span><strong>{{ number(yieldSummary.netoPlanta) }} kg</strong>
-          </div>
-          <div class="closure-summary-row closure-summary-row--total">
-            <span>Rinde planta</span><strong>{{ percentage(yieldSummary.rindePlanta) }}</strong>
-          </div>
-        </section>
+          <section class="closure-summary-section">
+            <h3>Entrada</h3>
+            <div class="closure-summary-row">
+              <span>Muertos</span><strong>{{ number(activeTotals.deaths) }}</strong>
+            </div>
+            <div class="closure-summary-row">
+              <span>Decomisos</span><strong>{{ number(activeTotals.confiscations) }}</strong>
+            </div>
+          </section>
+          <section class="closure-summary-section">
+            <h3>Rinde</h3>
+            <div class="closure-summary-row">
+              <span>Kg totales</span><strong>{{ number(yieldSummary.faenaKg) }} kg</strong>
+            </div>
+            <div class="closure-summary-row">
+              <span>Neto granja</span><strong>{{ number(yieldSummary.netoGranja) }} kg</strong>
+            </div>
+            <div class="closure-summary-row closure-summary-row--total">
+              <span>Rinde granja</span><strong>{{ percentage(yieldSummary.rindeGranja) }}</strong>
+            </div>
+            <div class="closure-summary-row">
+              <span>Neto planta</span><strong>{{ number(yieldSummary.netoPlanta) }} kg</strong>
+            </div>
+            <div class="closure-summary-row closure-summary-row--total">
+              <span>Rinde planta</span><strong>{{ percentage(yieldSummary.rindePlanta) }}</strong>
+            </div>
+          </section>
         </div>
       </div>
       <div class="finished-data">

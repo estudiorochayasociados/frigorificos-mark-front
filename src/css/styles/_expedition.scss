@@ -503,10 +503,9 @@
 }
 .order-line-form {
   display: grid;
-  grid-template-columns: minmax(240px, 1.5fr) minmax(170px, 0.8fr) minmax(190px, 0.9fr) minmax(
-      150px,
-      0.65fr
-    ) auto;
+  grid-template-columns:
+    minmax(240px, 1.5fr) minmax(170px, 0.8fr) minmax(190px, 0.9fr) minmax(150px, 0.65fr)
+    auto;
   gap: 10px;
   align-items: start;
   margin-top: 7px;
@@ -627,6 +626,7 @@
 }
 .load-build-bar > div span {
   display: block;
+  width: var(--load-weight-percent);
   height: 100%;
   border-radius: inherit;
   background: var(--brand);

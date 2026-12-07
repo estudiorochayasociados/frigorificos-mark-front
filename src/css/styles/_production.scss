@@ -2,7 +2,6 @@
   align-items: center;
 }
 
-.production-header-actions,
 .production-stage-actions,
 .split-actions {
   display: flex;
@@ -10,14 +9,9 @@
   align-items: center;
 }
 
-.production-header-actions .q-field {
-  width: 170px;
-}
-
 .production-totals span,
 .consumption-meter span,
-.closure-summary span,
-.history-detail-metrics span {
+.closure-summary span {
   color: var(--muted);
   font-size: 11px;
   font-weight: 500;
@@ -200,8 +194,7 @@
 
 .production-stage-heading h2,
 .finished-data h3,
-.closure-summary h3,
-.history-detail-body h3 {
+.closure-summary h3 {
   margin: 0;
   font-size: 15px;
   font-weight: 700;

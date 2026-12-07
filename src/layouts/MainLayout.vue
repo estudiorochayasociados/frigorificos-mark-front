@@ -35,7 +35,7 @@
             </span>
             <ChevronsUpDown :size="16" />
             <q-menu auto-close class="role-menu">
-              <q-list padding style="min-width: 232px">
+              <q-list padding class="workspace-menu-list">
                 <q-item
                   v-for="role in visibleRoles"
                   :key="role.value"
@@ -167,11 +167,10 @@ import {
   Warehouse,
   X,
 } from '@lucide/vue'
+import { canAccessExpedition, clearSession, currentAccount } from '@/utils/session'
 
 const route = useRoute()
 const router = useRouter()
-const authTokenKey = 'mark-auth-token'
-const accountKey = 'mark-auth-account'
 const drawerOpen = ref(false)
 
 const roles = [
@@ -197,18 +196,9 @@ const roles = [
     to: '/expedicion/stock',
   },
 ]
-const isFacundoRocha = computed(() => {
-  try {
-    return (
-      JSON.parse(localStorage.getItem(accountKey) || 'null')?.nombre?.trim().toLocaleLowerCase('es-AR') ===
-      'facundo rocha'
-    )
-  } catch {
-    return false
-  }
-})
+const account = currentAccount()
 const visibleRoles = computed(() =>
-  isFacundoRocha.value ? roles : roles.filter((role) => role.value !== 'expedicion'),
+  canAccessExpedition(account) ? roles : roles.filter((role) => role.value !== 'expedicion'),
 )
 
 const currentRole = computed(() => {
@@ -220,13 +210,6 @@ const currentRoleData = computed(() => roles.find((role) => role.value === curre
 const currentRoleLabel = computed(() => currentRoleData.value?.label)
 const currentRoleCaption = computed(() => currentRoleData.value?.caption)
 const currentRoleIcon = computed(() => currentRoleData.value?.icon)
-const isAdmin = computed(() => {
-  try {
-    return JSON.parse(localStorage.getItem(accountKey) || 'null')?.rol === 'admin'
-  } catch {
-    return false
-  }
-})
 const adminNavigation = computed(() => [
   {
     label: 'Marcas comerciales',
@@ -234,7 +217,7 @@ const adminNavigation = computed(() => [
     icon: Tag,
     to: '/marcas-comerciales',
   },
-  ...(isAdmin.value
+  ...(account?.rol === 'admin'
     ? [{ label: 'Usuarios', caption: 'Accesos y permisos', icon: UserRound, to: '/usuarios' }]
     : []),
 ])
@@ -257,11 +240,10 @@ const navigation = {
   ],
 }
 const currentNavigation = computed(() =>
-  navigation[currentRole.value]
-    .map((item) => ({
-      ...item,
-      active: () => sectionIsActive(currentRole.value, item.section),
-    })),
+  navigation[currentRole.value].map((item) => ({
+    ...item,
+    active: () => sectionIsActive(currentRole.value, item.section),
+  })),
 )
 
 watch(
@@ -285,8 +267,7 @@ function goToAdministration(path) {
 }
 
 function logout() {
-  localStorage.removeItem(authTokenKey)
-  localStorage.removeItem(accountKey)
+  clearSession()
   router.replace('/')
 }
 
@@ -315,311 +296,4 @@ function sectionIsActive(role, section) {
 }
 </script>
 
-<style scoped lang="scss">
-.app-layout {
-  background: var(--canvas);
-}
-
-.app-header {
-  border-bottom: 1px solid var(--line);
-  background: rgb(255 255 255 / 96%);
-  color: #111;
-  backdrop-filter: blur(12px);
-}
-
-.app-header :deep(.q-toolbar) {
-  gap: 12px;
-  min-height: 68px;
-  padding: 0 18px;
-  overflow-x: auto;
-}
-
-.top-brand {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
-  height: 52px;
-  padding: 0 4px;
-  overflow: hidden;
-}
-
-.top-brand-logo {
-  width: 130px;
-  height: auto;
-  object-fit: contain;
-}
-
-.top-nav {
-  display: flex;
-  flex: 1 1 auto;
-  gap: 6px;
-  align-items: center;
-  min-width: 0;
-}
-
-.top-nav-item {
-  display: inline-flex;
-  gap: 8px;
-  align-items: center;
-  min-height: 38px;
-  padding: 0 12px;
-  border-radius: 10px;
-  color: #656565;
-  font-size: 13px;
-  font-weight: 600;
-  text-decoration: none;
-  white-space: nowrap;
-  transition: 160ms ease;
-}
-
-.top-nav-item:hover {
-  background: #f7f7f7;
-  color: #111;
-}
-
-.top-nav-item.router-link-exact-active {
-  background: var(--soft-red);
-  color: var(--brand);
-}
-
-.header-menu-button {
-  display: inline-flex;
-  width: 40px;
-  min-height: 40px;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: 10px;
-  background: transparent;
-  color: #222;
-  cursor: pointer;
-}
-
-.header-menu-button:hover {
-  border-color: #bbb;
-}
-
-.mobile-header-title {
-  min-width: 0;
-  overflow: hidden;
-  font-size: 14px;
-  font-weight: 700;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.mobile-drawer {
-  background: #fff;
-}
-
-.mobile-drawer-content {
-  display: flex;
-  flex-direction: column;
-  min-height: 100%;
-  padding: max(14px, env(safe-area-inset-top)) 14px max(14px, env(safe-area-inset-bottom));
-}
-
-.mobile-drawer-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 54px;
-  border-bottom: 1px solid var(--line);
-}
-
-.mobile-drawer-header img {
-  width: 110px;
-}
-
-.mobile-drawer-header button,
-.mobile-drawer-logout {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 44px;
-  min-height: 44px;
-  border: 0;
-  border-radius: 11px;
-  background: transparent;
-  color: var(--ink);
-}
-
-.mobile-drawer-zone {
-  display: flex;
-  gap: 11px;
-  align-items: center;
-  margin: 16px 0 10px;
-  padding: 13px;
-  border-radius: 13px;
-  background: #111;
-  color: #fff;
-}
-
-.mobile-drawer-zone div,
-.mobile-drawer-zone span,
-.mobile-drawer-roles button span {
-  display: grid;
-  min-width: 0;
-}
-
-.mobile-drawer-zone small,
-.mobile-drawer-roles small {
-  opacity: 0.66;
-  font-size: 11px;
-}
-
-.mobile-drawer-nav {
-  display: grid;
-  gap: 5px;
-}
-
-.mobile-drawer-nav a {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  min-height: 48px;
-  padding: 0 13px;
-  border-radius: 11px;
-  color: #555;
-  font-size: 14px;
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.mobile-drawer-nav a.active {
-  background: var(--soft-red);
-  color: var(--brand);
-}
-
-.mobile-drawer-spacer {
-  flex: 1;
-  min-height: 24px;
-}
-
-.mobile-drawer-roles {
-  display: grid;
-  gap: 5px;
-  padding-top: 12px;
-  border-top: 1px solid var(--line);
-}
-
-.mobile-drawer-roles > span {
-  padding: 0 8px 4px;
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-}
-
-.mobile-drawer-roles button,
-.mobile-drawer-logout {
-  display: flex;
-  width: 100%;
-  gap: 11px;
-  align-items: center;
-  justify-content: flex-start;
-  min-height: 48px;
-  padding: 7px 10px;
-  border: 0;
-  border-radius: 11px;
-  background: transparent;
-  color: #555;
-  text-align: left;
-}
-
-.mobile-drawer-roles button.active {
-  background: #f5f5f4;
-  color: var(--ink);
-}
-
-.mobile-drawer-logout {
-  margin-top: 10px;
-  color: var(--brand-dark);
-  font-weight: 650;
-}
-
-.zone-switcher-float {
-  display: flex;
-  flex: 0 0 auto;
-  gap: 8px;
-  align-items: center;
-  margin-left: auto;
-}
-
-.zone-fab {
-  display: flex;
-  gap: 9px;
-  align-items: center;
-  min-height: 44px;
-  padding: 6px 10px;
-  border: 0;
-  border-radius: 10px;
-  background: transparent;
-  color: var(--ink);
-  cursor: pointer;
-  text-align: left;
-  transition: 160ms ease;
-}
-
-.zone-fab:hover {
-  background: #f7f7f7;
-}
-
-.zone-fab--icon {
-  width: 44px;
-  min-height: 44px;
-  justify-content: center;
-  padding: 0;
-}
-
-.zone-fab-avatar {
-  display: grid;
-  width: 32px;
-  height: 32px;
-  flex: 0 0 auto;
-  place-items: center;
-  border-radius: 9px;
-  background: #111;
-  color: #fff;
-}
-
-.zone-fab-copy {
-  display: grid;
-  flex: 1;
-  gap: 1px;
-}
-
-.zone-fab-copy strong {
-  font-size: 13px;
-}
-
-.zone-fab-copy small {
-  color: var(--muted);
-  font-size: 11px;
-}
-
-@media (max-width: 1023px) {
-  .app-header :deep(.q-toolbar) {
-    min-height: 62px;
-    overflow: hidden;
-    padding: max(4px, env(safe-area-inset-top)) 12px 4px;
-  }
-
-  .top-brand {
-    height: 48px;
-    margin-right: auto;
-  }
-
-  .top-brand-logo {
-    width: 104px;
-  }
-
-  .header-menu-button {
-    width: 44px;
-    min-height: 44px;
-  }
-}
-</style>
+<style scoped lang="scss" src="./MainLayout.scss"></style>

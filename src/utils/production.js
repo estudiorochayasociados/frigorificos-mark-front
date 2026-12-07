@@ -1,3 +1,5 @@
+import { calculateTruckMetrics } from './truckCalculations.js'
+
 export const DEFAULT_CALIBERS = ['5', '6', '7', '8', '9', '10', '11', '12', '13', '14']
 export const KILOS_POR_CAJA_RENDE = 20
 
@@ -78,7 +80,9 @@ export function groupTrucksByBrand(trucks, date) {
       (truck) =>
         truck?.comercial?.marcaComercial?.id &&
         dateMatchesFilter(productionDateForTruck(truck), date) &&
-        (!date || (Boolean(truck.faena?.confirmadaEn) && truckReadyForProduction(truck))),
+        (!date ||
+          truck.origenSap ||
+          (Boolean(truck.faena?.confirmadaEn) && truckReadyForProduction(truck))),
     )
     .forEach((truck) => {
       const truckDate = productionDateForTruck(truck)
@@ -147,39 +151,23 @@ export function totalOutputBoxesB(outputs) {
 export function calcularRindeProduccion(trucks, outputs) {
   const cajas = totalOutputBoxes(outputs)
   const faenaKg = cajas * KILOS_POR_CAJA_RENDE
-  const netoGranja = (trucks || []).reduce(
-    (total, truck) =>
-      total +
-      Math.max(
-        0,
-        Number(truck?.pesos?.origen?.brutoKg || 0) - Number(truck?.pesos?.origen?.taraKg || 0),
-      ),
-    0,
-  )
-  const netoPlanta = (trucks || []).reduce(
-    (total, truck) =>
-      total +
-      Math.max(
-        0,
-        Number(truck?.pesos?.planta?.brutoKg || 0) - Number(truck?.pesos?.planta?.taraKg || 0),
-      ),
-    0,
-  )
-  const bajas = (trucks || []).reduce(
+  const totales = (trucks || []).reduce(
     (totales, truck) => {
+      const pesos = calculateTruckMetrics(truck)
+      totales.netoGranja += Math.max(0, pesos.netoGranja)
+      totales.netoPlanta += Math.max(0, pesos.netoPlanta)
       totales.muertos += Math.max(0, Number(truck?.faena?.novedades?.muertas || 0))
       totales.decomisos += truckConfiscations(truck)
       return totales
     },
-    { muertos: 0, decomisos: 0 },
+    { netoGranja: 0, netoPlanta: 0, muertos: 0, decomisos: 0 },
   )
+  const { netoGranja, netoPlanta } = totales
 
   return {
     cajas,
     faenaKg,
-    netoGranja,
-    netoPlanta,
-    ...bajas,
+    ...totales,
     rindeGranja: netoGranja > 0 ? faenaKg / netoGranja : null,
     rindePlanta: netoPlanta > 0 ? faenaKg / netoPlanta : null,
   }
