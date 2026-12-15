@@ -1,0 +1,9 @@
+RewriteEngine On
+
+# Las llamadas a la API las atiende el backend.
+RewriteRule ^api(?:/|$) - [L]
+
+# Vue Router resuelve las rutas al abrirlas directamente o recargar.
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^ index.html [L]
