@@ -8,15 +8,6 @@
   color: var(--brand);
 }
 
-.brand-dialog {
-  width: min(440px, calc(100vw - 32px));
-}
-
-.brand-dialog-fields {
-  display: grid;
-  gap: 14px;
-}
-
 .empty-state {
   padding: 36px 20px;
   color: var(--muted);
