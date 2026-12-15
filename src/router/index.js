@@ -7,7 +7,7 @@ import {
 } from 'vue-router'
 
 import routes from './routes.js'
-import { canAccessExpedition, clearSession, currentAccount, tokenIsValid } from '@/utils/session'
+import { areaHome, canAccessExpedition, clearSession, currentAccount, tokenIsValid } from '@/utils/session'
 
 /*
  * If not building with SSR mode, you can
@@ -43,9 +43,13 @@ export default defineRouter((/* { store, ssrContext } */) => {
       clearSession()
       return '/'
     }
+    if (to.meta.requiresAuth && ['balanza', 'empaque'].includes(account?.rol)) {
+      const area = areaHome(account)
+      if (to.path !== area && !to.path.startsWith(area + '/')) return area
+    }
     if (to.meta.requiresAdmin && account?.rol !== 'admin') return '/balanza'
     if (to.meta.requiresFacundo && !canAccessExpedition(account)) return '/balanza'
-    if (to.meta.guestOnly && hasToken) return '/balanza'
+    if (to.meta.guestOnly && hasToken) return areaHome(account)
   })
 
   window.addEventListener('mark:session-invalid', () => {

@@ -4,6 +4,8 @@ Actualizado el 14 de diciembre de 2026. Cambios locales sin desplegar.
 
 ## Correcciones realizadas
 
+- Usuarios permite asignar Balanza y Empaque. Cada perfil entra a su zona y Empaque ve las fechas de cierre en solo lectura. Componentes Vue compilados localmente.
+
 - Zona 1: selector opcional de OC y línea según proveedor. Guarda la referencia para el remito. Pendiente validar el flujo en la app.
 
 - Marcas comerciales queda como listado de consulta. Se retiraron el alta, la edición y la eliminación de la pantalla. La sincronización en Balanza conserva su flujo.

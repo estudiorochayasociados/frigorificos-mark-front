@@ -86,6 +86,7 @@
         />
 
         <ProductionCierreStep
+          :can-edit-dates="canEditDates"
           v-if="currentStep === 'cierre'"
           :production="activeProduction"
           :active-totals="activeTotals"
@@ -147,6 +148,7 @@
 <script setup>
 import { computed, onMounted, onScopeDispose, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { currentAccount } from '@/utils/session'
 import ProductionCargaStep from '@/components/zona2/ProductionCargaStep.vue'
 import ProductionCierreStep from '@/components/zona2/ProductionCierreStep.vue'
 import ProductionIngresoStep from '@/components/zona2/ProductionIngresoStep.vue'
@@ -173,6 +175,7 @@ import {
   truckConfiscations,
 } from '@/utils/production'
 
+const canEditDates = currentAccount()?.rol === 'admin'
 const route = useRoute()
 const router = useRouter()
 const today = todayIsoDate()
@@ -331,6 +334,10 @@ function productionViewModel(production) {
       ),
     )
     if (!finished.lot && lots.size === 1) finished.lot = lots.values().next().value || ''
+    if (!canEditDates) {
+      finished.manufactureDate = ''
+      finished.expirationDate = ''
+    }
     finished.manufactureDate ||= new Intl.DateTimeFormat('sv-SE', {
       timeZone: 'America/Argentina/Buenos_Aires',
     }).format(new Date())

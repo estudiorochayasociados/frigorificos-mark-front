@@ -96,7 +96,7 @@ import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { Eye, EyeOff, Lock, Mail, TriangleAlert } from '@lucide/vue'
 import { iniciarSesion } from '@/api/session'
-import { saveSession } from '@/utils/session'
+import { areaHome, currentAccount, saveSession } from '@/utils/session'
 
 const router = useRouter()
 const correo = ref('')
@@ -112,7 +112,7 @@ async function login() {
   try {
     const session = await iniciarSesion(correo.value.trim(), password.value)
     saveSession(session)
-    router.replace('/balanza')
+    router.replace(areaHome(currentAccount()))
   } catch (exception) {
     error.value = exception.message
   } finally {

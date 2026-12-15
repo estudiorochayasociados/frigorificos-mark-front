@@ -48,6 +48,16 @@ export function tokenIsValid() {
   }
 }
 
+const etiquetasRol = { admin: 'Administrador', operador: 'Operador', balanza: 'Balanza', empaque: 'Empaque' }
+
+export function roleLabel(rol) {
+  return etiquetasRol[rol] || 'Usuario'
+}
+
+export function areaHome(account) {
+  return account?.rol === 'empaque' ? '/produccion' : '/balanza'
+}
+
 export function canAccessExpedition(account) {
   return account?.nombre?.trim().toLocaleLowerCase('es-AR') === 'facundo rocha'
 }

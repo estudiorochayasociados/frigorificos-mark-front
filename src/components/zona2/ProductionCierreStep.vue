@@ -155,13 +155,13 @@
         <DateInput
           :model-value="production.finished.manufactureDate"
           label="Fabricación"
-          :readonly="sendingSapOrder || production.status === 'completed'"
+          :readonly="!canEditDates || sendingSapOrder || production.status === 'completed'"
           @update:model-value="$emit('updateFinished', 'manufactureDate', $event)"
         />
         <DateInput
           :model-value="production.finished.expirationDate"
           label="Vencimiento"
-          :readonly="sendingSapOrder || production.status === 'completed'"
+          :readonly="!canEditDates || sendingSapOrder || production.status === 'completed'"
           @update:model-value="$emit('updateFinished', 'expirationDate', $event)"
         />
 
@@ -204,6 +204,7 @@ import { outputBirds, totalOutputBirds } from '@/utils/production'
 
 defineEmits(['closeProduction', 'updateFinished'])
 const props = defineProps({
+  canEditDates: Boolean,
   production: { type: Object, required: true },
   activeTrucks: { type: Array, required: true },
   activeTotals: { type: Object, required: true },

@@ -188,7 +188,7 @@ import {
   Warehouse,
   X,
 } from '@lucide/vue'
-import { clearSession, currentAccount } from '@/utils/session'
+import { areaHome, clearSession, currentAccount, roleLabel } from '@/utils/session'
 
 const route = useRoute()
 const router = useRouter()
@@ -227,8 +227,11 @@ const accountInitials =
     .map((word) => word[0])
     .join('')
     .toUpperCase() || 'U'
-const accountRoleLabel = account?.rol === 'admin' ? 'Administrador' : 'Operador'
-const visibleRoles = roles.filter((role) => role.value !== 'expedicion')
+const accountRoleLabel = roleLabel(account?.rol)
+const restrictedArea = ['balanza', 'empaque'].includes(account?.rol)
+const visibleRoles = roles.filter((role) =>
+  restrictedArea ? role.to === areaHome(account) : role.value !== 'expedicion',
+)
 
 const currentRole = computed(() => {
   if (route.path.startsWith('/produccion')) return 'produccion'
@@ -237,7 +240,7 @@ const currentRole = computed(() => {
 })
 const currentRoleData = computed(() => roles.find((role) => role.value === currentRole.value))
 const currentRoleLabel = computed(() => currentRoleData.value?.label)
-const adminNavigation = computed(() => [
+const adminNavigation = computed(() => restrictedArea ? [] : [
   {
     label: 'Marcas comerciales',
     caption: 'Clientes y códigos',

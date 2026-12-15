@@ -33,9 +33,12 @@
         Sobrantes disponibles del día: <strong>{{ number(surplusAvailable) }} aves</strong>
         <SurplusDetails :details="surplusDetails" />
       </p>
-      <p v-if="surplusNeeded > 0 || production.surplusUsed" role="status">
-        Sobrantes a utilizar:
-        <strong>{{ number(production.surplusUsed || surplusNeeded) }} aves</strong>.
+      <p v-if="surplusNeeded > 0" role="status">
+        {{ production.productionConfirmedAt ? 'Sobrantes utilizados' : 'Sobrantes a utilizar' }}:
+        <strong>{{ number(surplusNeeded) }} aves</strong>.
+      </p>
+      <p v-if="production.productionConfirmedAt && production.surplusAdded > 0">
+        Sobrantes generados: <strong>{{ number(production.surplusAdded) }} aves</strong>.
       </p>
     </section>
     <div class="output-tables-grid">
@@ -424,15 +427,17 @@ const exceedsAvailable = computed(
       totalOutputBirds(bTrozadoOutputs.value) >
     totalAvailableBirds.value + props.surplusAvailable,
 )
-const surplusNeeded = computed(() =>
-  Math.max(
+const surplusNeeded = computed(() => {
+  if (props.production.productionConfirmedAt) return Number(props.production.surplusUsed || 0)
+
+  return Math.max(
     0,
     totalOutputBirds(props.production.normalOutputs) +
       totalOutputBirds(bOutputs.value) +
       totalOutputBirds(bTrozadoOutputs.value) -
       totalAvailableBirds.value,
-  ),
-)
+  )
+})
 
 const locked = computed(
   () =>

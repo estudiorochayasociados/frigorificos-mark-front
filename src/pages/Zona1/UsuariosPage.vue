@@ -118,6 +118,7 @@
 </template>
 
 <script setup>
+import { roleLabel } from '@/utils/session'
 import { onMounted, reactive, ref } from 'vue'
 import { Dialog } from 'quasar'
 import { Pencil, Plus, Save, Trash2, UserRound } from '@lucide/vue'
@@ -149,6 +150,8 @@ const mobileFields = [{ label: 'Rol', value: (cuenta) => roleLabel(cuenta.rol) }
 const roleOptions = [
   { label: 'Administrador', value: 'admin' },
   { label: 'Operador', value: 'operador' },
+  { label: 'Balanza', value: 'balanza' },
+  { label: 'Empaque', value: 'empaque' },
 ]
 
 onMounted(loadUsers)
@@ -226,9 +229,6 @@ function removeUser(cuenta) {
   })
 }
 
-function roleLabel(rol) {
-  return rol === 'admin' ? 'Administrador' : 'Operador'
-}
 
 function showFeedback(message, type = 'success') {
   feedback.message = message
