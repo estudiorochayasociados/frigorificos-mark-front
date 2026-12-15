@@ -19,6 +19,11 @@ const routes = [
         component: () => import('@/pages/Zona1/UsuariosPage.vue'),
         meta: { requiresAdmin: true },
       },
+      {
+        path: 'monitoreo',
+        component: () => import('@/pages/Admin/MonitoreoPage.vue'),
+        meta: { requiresAdmin: true },
+      },
       { path: 'balanza/form1', component: () => import('@/pages/Zona1/BalanzaForm1.vue') },
       {
         path: 'balanza/form1/:id',

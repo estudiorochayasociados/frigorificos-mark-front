@@ -6,23 +6,68 @@
         :title="form.id ? `Registro de ${clientName}` : 'Registrar camión'"
         description="Alta rápida de ingreso, documentos, pesajes y aves."
       >
-        <template v-if="actualizacionSapPendiente || form.sapDte?.enviadoEn" #title-aside>
+        <template #title-aside>
+          <span class="status-pill status-neutral" :title="viaLabel">
+            <span class="chip-long">{{ viaLabel }}</span>
+            <span class="chip-short">{{ esViaUno ? 'Vía 1 · con DTE' : 'Vía 2 · sin DTE' }}</span>
+          </span>
           <span v-if="actualizacionSapPendiente" class="status-pill status-warning">
             Actualización SAP pendiente
             <template v-if="form.sapDte?.codigo"> · {{ form.sapDte.codigo }}</template>
           </span>
-          <span v-else class="status-pill status-success"
+          <span v-else-if="form.sapDte?.enviadoEn" class="status-pill status-success"
             >Enviado a SAP · {{ form.sapDte.codigo }}</span
           >
         </template>
         <template #actions
-          ><button class="secondary-action" type="button" @click="goToList">
-            <X :size="18" /> Cerrar
+          ><button aria-label="Cerrar" class="secondary-action" type="button" @click="goToList">
+            <X :size="18" /> <span class="action-label">Cerrar</span>
           </button></template
         >
       </PageHeader>
 
-      <q-form class="balanza-form" @submit.prevent="saveTruck">
+      <TruckSteps
+        current="ingreso"
+        :id="form.id ? String(form.id) : ''"
+        :via1="esViaUno"
+        :faena-done="truckStatusKey(form) === 'faeneado'"
+        :dte-sent="Boolean(form.sapDte?.enviadoEn)"
+        :remito-done="Boolean(form.sapRemito?.vinculadoEn)"
+      />
+
+      <div ref="alertAnchor">
+        <TruckAlert
+          v-if="sapAviso"
+          tone="warning"
+          :title="sapAviso.title"
+          :message="sapAviso.message"
+          :detail="sapAviso.detail"
+          @dismiss="sapAviso = null"
+        />
+        <TruckAlert
+          v-if="error"
+          title="No se pudo guardar el camión"
+          :message="friendlySapMessage(error)"
+          :detail="error"
+          @dismiss="error = ''"
+        />
+      </div>
+
+      <p v-if="esViaUno && sapListo" class="sap-readiness sap-readiness--ok" role="status">
+        <Check :size="16" aria-hidden="true" /> Datos completos para enviar el DTE a SAP
+      </p>
+      <section v-else-if="esViaUno" class="sap-readiness" aria-label="Datos para enviar a SAP">
+        <p class="sap-readiness__title">Para enviar el DTE a SAP se necesita</p>
+        <ul>
+          <li v-for="item in sapChecklist" :key="item.label" :class="{ 'is-ok': item.ok }">
+            <Check v-if="item.ok" :size="14" aria-hidden="true" />
+            <CircleAlert v-else :size="14" aria-hidden="true" />
+            {{ item.label }}
+          </li>
+        </ul>
+      </section>
+
+      <q-form class="balanza-form" @submit.prevent="saveTruck" @keydown.enter="preventEnterSubmit">
         <div class="balanza-form-body balanza-form-body--two-cols">
           <section class="form-section">
             <div class="form-section-heading">
@@ -57,7 +102,7 @@
                     @mousedown.stop
                     @click.stop="refreshSapBrands"
                   >
-                    <Plus :size="18" />
+                    <RefreshCw :size="18" />
                   </button>
                 </template>
               </q-select>
@@ -69,18 +114,35 @@
                 :readonly="proveedorBloqueado"
                 class="field-control field-span-2"
               />
+              <q-select
+                v-if="form.comercial.proveedorPollo?.codigo"
+                v-model="ordenCompraSeleccionada"
+                :options="ordenesCompra"
+                :loading="cargandoOrdenes"
+                :readonly="Boolean(form.sapRemito?.docEntry || form.sapRemito?.altaIncierta)"
+                :hint="avisoOrdenes"
+                label="Orden de compra"
+                outlined
+                dense
+                clearable
+                class="field-control field-span-2"
+              />
             </div>
             <div class="form-grid form-grid-spaced">
               <q-input
                 v-model="form.comercial.loteSenasa"
                 label="Lote SENASA"
+                maxlength="10"
+                counter
                 outlined
                 dense
                 class="field-control"
               />
               <q-input
                 v-model="form.comercial.documentos.dte"
-                label="Numero DTE"
+                label="Número DTE"
+                maxlength="15"
+                counter
                 :readonly="dteBloqueado"
                 outlined
                 dense
@@ -89,6 +151,8 @@
               <q-input
                 v-model="form.comercial.documentos.remito"
                 label="Remito"
+                maxlength="10"
+                counter
                 outlined
                 dense
                 class="field-control"
@@ -108,6 +172,7 @@
               <q-input
                 v-model="form.vehiculo.chasis"
                 label="Patente chasis *"
+                maxlength="10"
                 outlined
                 dense
                 class="field-control uppercase-field"
@@ -117,9 +182,15 @@
               <q-input
                 v-model="form.vehiculo.acoplado"
                 label="Patente acoplado"
+                maxlength="10"
                 outlined
                 dense
                 class="field-control uppercase-field"
+              />
+              <DateInput
+                :model-value="form.fechas.ingreso.fecha"
+                label="Fecha de ingreso"
+                readonly
               />
               <q-input
                 v-model="form.fechas.ingreso.hora"
@@ -146,74 +217,97 @@
               <span>3</span>
               <div>
                 <h3>Pesaje y aves</h3>
-                <p>Ingresa valores en kilogramos, sin puntos.</p>
+                <p>Ingresá los valores en kilogramos enteros, sin puntos.</p>
               </div>
             </div>
-            <div class="form-grid">
-              <NonNegativeInput
-                v-model="form.pesos.origen.brutoKg"
-                label="Peso bruto granja"
-                :error="Boolean(errorBrutoGranja)"
-                :error-message="errorBrutoGranja"
-                hide-bottom-space
-                suffix="kg"
-                outlined
-                dense
-                class="field-control"
-              />
-              <NonNegativeInput
-                v-model="form.pesos.faena.brutoKg"
-                label="Peso bruto real"
-                suffix="kg"
-                outlined
-                dense
-                class="field-control"
-              />
-              <NonNegativeInput
-                v-model="form.pesos.planta.brutoKg"
-                label="Peso bruto planta"
-                suffix="kg"
-                outlined
-                dense
-                class="field-control"
-              />
+            <div class="weight-block">
+              <h4 class="weight-block__title">
+                Origen (granja)<small>Datos del remito de la granja</small>
+              </h4>
+              <div class="form-grid">
+                <NonNegativeInput
+                  v-model="form.pesos.origen.brutoKg"
+                  :label="requierePesosOrigen ? 'Bruto origen *' : 'Bruto origen'"
+                  :error="Boolean(errorBrutoGranja)"
+                  :error-message="errorBrutoGranja"
+                  :maximum="9999999"
+                  hide-bottom-space
+                  suffix="kg"
+                  outlined
+                  dense
+                  class="field-control"
+                />
+                <NonNegativeInput
+                  v-model="form.pesos.origen.taraKg"
+                  :label="requierePesosOrigen ? 'Tara origen *' : 'Tara origen'"
+                  :error="Boolean(errorTaraGranja)"
+                  :error-message="errorTaraGranja"
+                  :maximum="9999999"
+                  hide-bottom-space
+                  suffix="kg"
+                  outlined
+                  dense
+                  class="field-control"
+                />
+                <NonNegativeInput
+                  v-model="form.aves.origen"
+                  label="Aves origen"
+                  :maximum="99999"
+                  outlined
+                  dense
+                  class="field-control"
+                />
+              </div>
             </div>
-            <div class="form-grid form-grid-spaced">
-              <NonNegativeInput
-                v-model="form.pesos.origen.taraKg"
-                label="Tara granja"
-                :error="Boolean(errorTaraGranja)"
-                :error-message="errorTaraGranja"
-                hide-bottom-space
-                suffix="kg"
-                outlined
-                dense
-                class="field-control"
-              />
-              <NonNegativeInput
-                v-model="form.pesos.planta.taraKg"
-                label="Tara de entrada"
-                suffix="kg"
-                outlined
-                dense
-                class="field-control"
-              />
+
+            <div class="weight-block">
+              <h4 class="weight-block__title">
+                Planta<small>Pesaje y conteo al ingresar a la planta</small>
+              </h4>
+              <div class="form-grid">
+                <NonNegativeInput
+                  v-model="form.pesos.planta.brutoKg"
+                  label="Bruto planta"
+                  :maximum="9999999"
+                  suffix="kg"
+                  outlined
+                  dense
+                  class="field-control"
+                />
+                <NonNegativeInput
+                  v-model="form.pesos.planta.taraKg"
+                  label="Tara planta"
+                  :maximum="9999999"
+                  suffix="kg"
+                  outlined
+                  dense
+                  class="field-control"
+                />
+                <NonNegativeInput
+                  v-model="form.aves.planta"
+                  label="Aves contadas en planta"
+                  outlined
+                  dense
+                  class="field-control"
+                />
+              </div>
             </div>
-            <div class="form-grid form-grid-spaced">
-              <NonNegativeInput
-                v-model="form.aves.origen"
-                label="Aves origen"
-                outlined
-                dense
-                class="field-control"
-              />
-              <NonNegativeInput
-                v-model="form.aves.planta"
-                label="Cantidad de aves planta"
-                outlined
-                dense
-                class="field-control"
-              />
+
+            <div class="weight-block">
+              <h4 class="weight-block__title">
+                Faena<small>El neto de faena se calcula con la tara de planta</small>
+              </h4>
+              <div class="form-grid">
+                <NonNegativeInput
+                  v-model="form.pesos.faena.brutoKg"
+                  label="Bruto faena"
+                  :maximum="9999999"
+                  suffix="kg"
+                  outlined
+                  dense
+                  class="field-control"
+                />
+              </div>
             </div>
           </section>
 
@@ -227,27 +321,27 @@
             </div>
             <div class="calculation-panel">
               <div>
-                <span>Neto granja</span><strong>{{ kg(formMetrics.netoGranja) }}</strong>
+                <span>Neto origen</span><strong>{{ kg(formMetrics.netoGranja) }}</strong>
               </div>
               <div>
-                <span>Neto real</span><strong>{{ kg(formMetrics.netoReal) }}</strong>
+                <span>Neto faena</span><strong>{{ kg(formMetrics.netoReal) }}</strong>
               </div>
               <div>
                 <span>Neto planta</span><strong>{{ kg(formMetrics.netoPlanta) }}</strong>
               </div>
               <div>
-                <span>Dif. granja - planta</span
+                <span>Dif. origen - planta</span
                 ><strong>{{ kg(formMetrics.diferenciaNetaGranjaPlanta) }}</strong>
               </div>
               <div>
-                <span>Dif. planta - real</span
+                <span>Dif. planta - faena</span
                 ><strong>{{ kg(formMetrics.diferenciaNetaRealPlanta) }}</strong>
               </div>
               <div>
-                <span>Promedio granja</span><strong>{{ avg(formMetrics.promedioGranja) }}</strong>
+                <span>Promedio origen</span><strong>{{ avg(formMetrics.promedioGranja) }}</strong>
               </div>
               <div>
-                <span>Promedio real</span><strong>{{ avg(formMetrics.promedioReal) }}</strong>
+                <span>Promedio faena</span><strong>{{ avg(formMetrics.promedioReal) }}</strong>
               </div>
               <div>
                 <span>Promedio planta</span><strong>{{ avg(formMetrics.promedioPlanta) }}</strong>
@@ -261,12 +355,9 @@
         </div>
 
         <footer class="balanza-form-footer">
+          <p class="balanza-form-hint" role="status">{{ formValidationMessage }}</p>
           <button class="secondary-action" type="button" @click="goToList">Cancelar</button>
-          <button
-            class="primary-action"
-            type="submit"
-            :disabled="cargando || guardando || !isStep1Complete"
-          >
+          <button class="primary-action" type="submit" :disabled="cargando || guardando">
             <Save :size="19" />
             {{
               actualizacionSapPendiente
@@ -278,20 +369,23 @@
           </button>
         </footer>
       </q-form>
-      <div v-if="error" class="feedback-toast feedback-toast--error">{{ error }}</div>
     </div>
   </q-page>
 </template>
 
 <script setup>
 import PageHeader from '@/components/PageHeader.vue'
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Plus, Save, X } from '@lucide/vue'
+import { Check, CircleAlert, RefreshCw, Save, X } from '@lucide/vue'
 import DateInput from '@/components/DateInput.vue'
+import TruckAlert from '@/components/TruckAlert.vue'
+import TruckSteps from '@/components/TruckSteps.vue'
 import NonNegativeInput from '@/components/NonNegativeInput.vue'
 import ProveedorPolloSelect from '@/components/ProveedorPolloSelect.vue'
+import { listarOrdenesCompra } from '@/api/camiones'
 import { useCamiones } from '@/composables/useCamiones'
+import { useLeaveGuard } from '@/composables/useLeaveGuard'
 import { useMarcasComerciales } from '@/composables/useMarcasComerciales'
 import { listarCatalogoMarcasSap, sincronizarMarcasSap } from '@/api/marcasComerciales'
 import {
@@ -301,7 +395,14 @@ import {
   formatBirds,
   formatKg,
 } from '@/utils/truckCalculations'
-import { emptyTruckForm, loteSenasaPorFecha } from '@/utils/balanza'
+import {
+  emptyTruckForm,
+  friendlySapMessage,
+  loteSenasaPorFecha,
+  sapReadinessChecklist,
+  truckClassificationKey,
+  truckStatusKey,
+} from '@/utils/balanza'
 
 const route = useRoute()
 const router = useRouter()
@@ -312,6 +413,8 @@ const { marcas, cargando: cargandoMarcas, listarMarcasComerciales } = useMarcasC
 const cargando = ref(Boolean(route.params.id))
 const guardando = ref(false)
 const error = ref('')
+const sapAviso = ref(null)
+const alertAnchor = ref(null)
 const actualizacionSapPendiente = computed(() => Boolean(form.sapDte?.actualizacionPendiente))
 const proveedorBloqueado = ref(false)
 const dteBloqueado = ref(false)
@@ -319,6 +422,50 @@ const brandSelector = ref(null)
 const syncingBrands = ref(false)
 const sapBrandError = ref('')
 const sapBrands = ref(null)
+const ordenesCompra = ref([])
+const cargandoOrdenes = ref(false)
+const avisoOrdenes = ref('')
+const ordenCompraSeleccionada = computed({
+  get() {
+    const orden = form.comercial.ordenCompra
+    if (!orden?.docEntry) return null
+    return ordenesCompra.value.find(
+      (opcion) => opcion.docEntry === orden.docEntry && opcion.linea === orden.linea,
+    ) || { ...orden, label: orden.docNum ? 'OC ' + orden.docNum : 'Orden vinculada' }
+  },
+  set(opcion) {
+    form.comercial.ordenCompra = opcion ? { docEntry: opcion.docEntry, linea: opcion.linea } : null
+  },
+})
+
+watch(() => form.comercial.proveedorPollo?.codigo, async (codigo, anterior, onCleanup) => {
+  if (anterior && codigo !== anterior) form.comercial.ordenCompra = null
+  ordenesCompra.value = []
+  avisoOrdenes.value = ''
+  cargandoOrdenes.value = Boolean(codigo)
+  if (!codigo) return
+
+  const solicitud = new AbortController()
+  onCleanup(() => solicitud.abort())
+  try {
+    const ordenes = await listarOrdenesCompra(codigo, solicitud.signal)
+    if (solicitud.signal.aborted) return
+    ordenesCompra.value = ordenes.map((orden) => ({
+      ...orden,
+      label: 'OC ' + orden.docNum + ' · Artículo ' + orden.articulo + ' · ' + orden.pendiente + ' pendientes',
+    }))
+    if (!ordenes.length) avisoOrdenes.value = 'El proveedor no tiene órdenes abiertas de pollo vivo.'
+  } catch {
+    if (!solicitud.signal.aborted) avisoOrdenes.value = 'No se pudieron consultar las órdenes en SAP.'
+  } finally {
+    if (!solicitud.signal.aborted) cargandoOrdenes.value = false
+  }
+})
+
+const { takeSnapshot } = useLeaveGuard(
+  () => form,
+  () => guardando.value,
+)
 
 onMounted(async () => {
   try {
@@ -340,6 +487,8 @@ onMounted(async () => {
     goToList()
   } finally {
     cargando.value = false
+    await nextTick()
+    takeSnapshot()
   }
 })
 
@@ -408,12 +557,32 @@ const formValidationMessage = computed(() => {
   return ''
 })
 const isStep1Complete = computed(() => !formValidationMessage.value)
+const esViaUno = computed(() => truckClassificationKey(form) === 'blanco')
+const viaLabel = computed(() =>
+  esViaUno.value
+    ? 'Vía 1 · se envía a SAP al guardar la faena'
+    : 'Vía 2 · sin DTE, no se envía a SAP',
+)
+const sapChecklist = computed(() => sapReadinessChecklist(form))
+const sapListo = computed(() => sapChecklist.value.every((item) => item.ok))
+
+function preventEnterSubmit(event) {
+  if (event.target.tagName === 'INPUT') event.preventDefault()
+}
 
 async function saveTruck() {
-  if (cargando.value || guardando.value || !isStep1Complete.value) return
+  if (cargando.value || guardando.value) return
+  if (!isStep1Complete.value) {
+    await nextTick()
+    document
+      .querySelector('.balanza-form .q-field--error')
+      ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    return
+  }
 
   guardando.value = true
   error.value = ''
+  sapAviso.value = null
   try {
     const payload = { ...form, comercial: { ...form.comercial } }
     delete payload.comercial.marcaComercial
@@ -427,13 +596,22 @@ async function saveTruck() {
     }
     const camion = form.id ? await actualizarCamion(form.id, payload) : await crearCamion(payload)
     form.sapDte = camion.sapDte
+    takeSnapshot()
     if (camion.envioDte) {
-      error.value = `El ingreso se guardó. La actualización en SAP sigue pendiente. ${camion.envioDte.mensaje}`
+      sapAviso.value = {
+        title: 'El ingreso se guardó, pero la actualización en SAP sigue pendiente',
+        message: friendlySapMessage(camion.envioDte.mensaje),
+        detail: camion.envioDte.mensaje,
+      }
+      await nextTick()
+      alertAnchor.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
       return
     }
     goToList()
   } catch (exception) {
     error.value = exception.message
+    await nextTick()
+    alertAnchor.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   } finally {
     guardando.value = false
   }
@@ -464,6 +642,14 @@ async function refreshSapBrands() {
 
 function goToList() {
   const returnTo = String(route.query.returnTo || '')
+  if (route.query.volver === 'faena' && route.params.id) {
+    router.push({
+      name: 'balanza-form2',
+      params: { id: route.params.id },
+      query: returnTo ? { returnTo } : {},
+    })
+    return
+  }
   router.push(returnTo.startsWith('/produccion/proceso') ? returnTo : '/balanza')
 }
 

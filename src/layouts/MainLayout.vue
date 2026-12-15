@@ -1,86 +1,107 @@
 <template>
   <q-layout view="lHh Lpr lFf" class="app-layout">
-    <q-header class="app-header">
+    <q-header class="app-header lt-md">
       <q-toolbar>
+        <router-link class="top-brand" :to="currentRoleData.to">
+          <img class="top-brand-logo" src="/images/logo.png" alt="Mark" />
+        </router-link>
         <button
-          class="header-menu-button lt-md"
+          class="header-menu-button"
           type="button"
           aria-label="Abrir menú principal"
           @click="drawerOpen = true"
         >
-          <Menu :size="23" />
+          <Menu :size="22" aria-hidden="true" /> Menú
         </button>
-        <router-link class="top-brand" :to="currentRoleData.to">
-          <img class="top-brand-logo" src="/images/logo.png" alt="Mark" />
+      </q-toolbar>
+    </q-header>
+
+    <aside class="app-sidebar gt-sm">
+      <router-link class="sidebar-brand" :to="currentRoleData.to">
+        <img class="sidebar-brand-logo" src="/images/logo.png" alt="Mark" />
+        <span>Sistema de proceso</span>
+      </router-link>
+
+      <nav class="sidebar-nav" aria-label="Navegación principal">
+        <p class="sidebar-label">Zonas</p>
+        <router-link
+          v-for="role in visibleRoles"
+          :key="role.value"
+          :to="role.to"
+          custom
+          #default="{ href, navigate }"
+        >
+          <a
+            :href="href"
+            :aria-current="currentRole === role.value ? 'true' : undefined"
+            @click="navigate"
+          >
+            <span class="sidebar-icon"><component :is="role.icon" :size="18" /></span>
+            <span class="sidebar-text">
+              <strong>{{ role.label }}</strong>
+              <small>{{ role.caption }}</small>
+            </span>
+          </a>
         </router-link>
 
-        <nav class="top-nav gt-sm" aria-label="Navegación principal">
+        <template v-if="currentNavigation.length > 1">
+          <p class="sidebar-label">{{ currentRoleLabel }}</p>
           <router-link
             v-for="item in currentNavigation"
             :key="item.to"
             :to="item.to"
-            :class="['top-nav-item', { 'router-link-exact-active': item.active() }]"
+            custom
+            #default="{ href, navigate }"
           >
-            <component :is="item.icon" :size="18" />
-            <span>{{ item.label }}</span>
+            <a :href="href" :aria-current="item.active() ? 'true' : undefined" @click="navigate">
+              <span class="sidebar-icon"><component :is="item.icon" :size="18" /></span>
+              <span class="sidebar-text">
+                <strong>{{ item.label }}</strong>
+              </span>
+            </a>
           </router-link>
-        </nav>
-        <span class="mobile-header-title lt-md">{{ currentRoleLabel }}</span>
-        <div class="zone-switcher-float gt-sm">
-          <button class="zone-fab" type="button">
-            <span class="zone-fab-avatar"><component :is="currentRoleIcon" :size="19" /></span>
-            <span class="zone-fab-copy">
-              <strong>{{ currentRoleLabel }}</strong>
-              <small>{{ currentRoleCaption }}</small>
-            </span>
-            <ChevronsUpDown :size="16" />
-            <q-menu auto-close class="role-menu">
-              <q-list padding class="workspace-menu-list">
-                <q-item
-                  v-for="role in visibleRoles"
-                  :key="role.value"
-                  clickable
-                  :active="currentRole === role.value"
-                  active-class="role-menu-active"
-                  @click="setRole(role.value)"
-                >
-                  <q-item-section avatar><component :is="role.icon" :size="20" /></q-item-section>
-                  <q-item-section>
-                    <q-item-label>{{ role.label }}</q-item-label>
-                    <q-item-label caption>{{ role.caption }}</q-item-label>
-                  </q-item-section>
-                </q-item>
-                <q-separator v-if="adminNavigation.length" spaced />
-                <q-item
-                  v-for="item in adminNavigation"
-                  :key="item.to"
-                  clickable
-                  :active="route.path.startsWith(item.to)"
-                  active-class="role-menu-active"
-                  @click="goToAdministration(item.to)"
-                >
-                  <q-item-section avatar><component :is="item.icon" :size="20" /></q-item-section>
-                  <q-item-section>
-                    <q-item-label>{{ item.label }}</q-item-label>
-                    <q-item-label caption>{{ item.caption }}</q-item-label>
-                  </q-item-section>
-                </q-item>
-              </q-list>
-            </q-menu>
-          </button>
-          <button
-            class="zone-fab zone-fab--icon"
-            type="button"
-            title="Cerrar sesión"
-            @click="logout"
+        </template>
+
+        <template v-if="adminNavigation.length">
+          <p class="sidebar-label">Administración</p>
+          <router-link
+            v-for="item in adminNavigation"
+            :key="item.to"
+            :to="item.to"
+            custom
+            #default="{ href, navigate }"
           >
-            <LogOut :size="18" />
+            <a
+              :href="href"
+              :aria-current="route.path.startsWith(item.to) ? 'true' : undefined"
+              @click="navigate"
+            >
+              <span class="sidebar-icon"><component :is="item.icon" :size="18" /></span>
+              <span class="sidebar-text">
+                <strong>{{ item.label }}</strong>
+                <small>{{ item.caption }}</small>
+              </span>
+            </a>
+          </router-link>
+        </template>
+      </nav>
+
+      <footer class="sidebar-profile">
+        <div class="sidebar-profile-card">
+          <span class="sidebar-avatar" aria-hidden="true">{{ accountInitials }}</span>
+          <div class="sidebar-profile-copy">
+            <strong>{{ accountName }}</strong>
+            <small>{{ accountRoleLabel }}</small>
+          </div>
+          <button type="button" class="sidebar-logout" aria-label="Cerrar sesión" @click="logout">
+            <LogOut :size="18" aria-hidden="true" />
+            <q-tooltip anchor="top middle" self="bottom middle">Cerrar sesión</q-tooltip>
           </button>
         </div>
-      </q-toolbar>
-    </q-header>
+      </footer>
+    </aside>
 
-    <q-drawer v-model="drawerOpen" overlay bordered :breakpoint="1024" class="mobile-drawer">
+    <q-drawer v-model="drawerOpen" overlay :breakpoint="1024" class="mobile-drawer">
       <div class="mobile-drawer-content">
         <header class="mobile-drawer-header">
           <img src="/images/logo.png" alt="Mark" />
@@ -89,10 +110,10 @@
           </button>
         </header>
         <div class="mobile-drawer-zone">
-          <component :is="currentRoleIcon" :size="20" />
+          <span class="sidebar-avatar" aria-hidden="true">{{ accountInitials }}</span>
           <div>
-            <strong>{{ currentRoleLabel }}</strong
-            ><small>{{ currentRoleCaption }}</small>
+            <strong>{{ accountName }}</strong
+            ><small>{{ accountRoleLabel }} · {{ currentRoleLabel }}</small>
           </div>
         </div>
         <nav class="mobile-drawer-nav" aria-label="Navegación principal">
@@ -103,7 +124,7 @@
             :class="{ active: item.active() }"
             @click="drawerOpen = false"
           >
-            <component :is="item.icon" :size="20" /><span>{{ item.label }}</span>
+            <component :is="item.icon" :size="22" /><span>{{ item.label }}</span>
           </router-link>
         </nav>
         <div class="mobile-drawer-spacer"></div>
@@ -116,7 +137,7 @@
             :class="{ active: currentRole === role.value }"
             @click="setRole(role.value)"
           >
-            <component :is="role.icon" :size="19" />
+            <component :is="role.icon" :size="20" />
             <span
               ><strong>{{ role.label }}</strong
               ><small>{{ role.caption }}</small></span
@@ -129,9 +150,10 @@
             v-for="item in adminNavigation"
             :key="item.to"
             type="button"
+            :class="{ active: route.path.startsWith(item.to) }"
             @click="goToAdministration(item.to)"
           >
-            <component :is="item.icon" :size="19" />
+            <component :is="item.icon" :size="20" />
             <span
               ><strong>{{ item.label }}</strong
               ><small>{{ item.caption }}</small></span
@@ -139,7 +161,7 @@
           </button>
         </div>
         <button class="mobile-drawer-logout" type="button" @click="logout">
-          <LogOut :size="19" /> Cerrar sesión
+          <LogOut :size="20" /> Cerrar sesión
         </button>
       </div>
     </q-drawer>
@@ -154,8 +176,7 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
-  Calculator,
-  ChevronsUpDown,
+  Activity,
   ClipboardList,
   Factory,
   LogOut,
@@ -167,7 +188,7 @@ import {
   Warehouse,
   X,
 } from '@lucide/vue'
-import { canAccessExpedition, clearSession, currentAccount } from '@/utils/session'
+import { clearSession, currentAccount } from '@/utils/session'
 
 const route = useRoute()
 const router = useRouter()
@@ -197,9 +218,17 @@ const roles = [
   },
 ]
 const account = currentAccount()
-const visibleRoles = computed(() =>
-  canAccessExpedition(account) ? roles : roles.filter((role) => role.value !== 'expedicion'),
-)
+const accountName = account?.nombre || account?.correo || 'Usuario'
+const accountInitials =
+  accountName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((word) => word[0])
+    .join('')
+    .toUpperCase() || 'U'
+const accountRoleLabel = account?.rol === 'admin' ? 'Administrador' : 'Operador'
+const visibleRoles = roles.filter((role) => role.value !== 'expedicion')
 
 const currentRole = computed(() => {
   if (route.path.startsWith('/produccion')) return 'produccion'
@@ -208,8 +237,6 @@ const currentRole = computed(() => {
 })
 const currentRoleData = computed(() => roles.find((role) => role.value === currentRole.value))
 const currentRoleLabel = computed(() => currentRoleData.value?.label)
-const currentRoleCaption = computed(() => currentRoleData.value?.caption)
-const currentRoleIcon = computed(() => currentRoleData.value?.icon)
 const adminNavigation = computed(() => [
   {
     label: 'Marcas comerciales',
@@ -218,14 +245,16 @@ const adminNavigation = computed(() => [
     to: '/marcas-comerciales',
   },
   ...(account?.rol === 'admin'
-    ? [{ label: 'Usuarios', caption: 'Accesos y permisos', icon: UserRound, to: '/usuarios' }]
+    ? [
+        { label: 'Usuarios', caption: 'Accesos y permisos', icon: UserRound, to: '/usuarios' },
+        { label: 'Monitoreo', caption: 'Solicitudes y eventos', icon: Activity, to: '/monitoreo' },
+      ]
     : []),
 ])
 const navigation = {
   balanza: [{ label: 'Balanza', to: '/balanza', icon: Scale, section: 'balanza' }],
   produccion: [
     { label: 'Producciones', to: '/produccion', icon: Factory, section: 'producciones' },
-    { label: 'Balance de masa', to: '/produccion/balance', icon: Calculator, section: 'balance' },
   ],
   expedicion: [
     { label: 'Stock', to: '/expedicion/stock', icon: Warehouse, section: 'stock' },

@@ -1,0 +1,196 @@
+/* Capa visual de marca: componentes de Quasar con la estética de mark-comercial-front. */
+
+/* Campos (q-input, q-select) */
+.q-field--outlined .q-field__control {
+  border-radius: 11px;
+  background: #fff;
+}
+
+.q-field--outlined .q-field__control:before {
+  border-color: var(--line-strong);
+}
+
+.q-field--outlined:not(.q-field--readonly):not(.q-field--disabled) .q-field__control:hover:before {
+  border-color: var(--muted);
+}
+
+.q-field--outlined.q-field--focused .q-field__control:after {
+  border-width: 1px;
+  border-color: var(--brand);
+  box-shadow: var(--ring);
+}
+
+.q-field--outlined.q-field--readonly .q-field__control {
+  background: var(--paper);
+}
+
+.q-field--outlined.q-field--readonly .q-field__control:before {
+  border-style: solid;
+}
+
+.q-field--outlined.q-field--disabled .q-field__control {
+  background: var(--paper);
+}
+
+.q-field--outlined.q-field--highlighted .q-field__label,
+.q-field--focused .q-field__label {
+  color: var(--accent);
+}
+
+.q-field__label,
+.q-field__bottom,
+.q-field__native::placeholder,
+.q-field__input::placeholder {
+  color: var(--muted);
+}
+
+.q-field__native,
+.q-field__input {
+  color: var(--ink);
+}
+
+.q-field--error .q-field__bottom,
+.q-field--error .q-field__label {
+  color: var(--brand-dark);
+}
+
+.q-field--outlined.q-field--error .q-field__control:before,
+.q-field--outlined.q-field--error .q-field__control:after {
+  border-color: var(--brand-dark);
+}
+
+/* Botones de Quasar */
+.q-btn:not(.q-btn--round) {
+  border-radius: 12px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* Diálogos, tarjetas y menús */
+.q-dialog__backdrop {
+  background: rgb(26 24 23 / 40%);
+}
+
+.q-dialog .q-card {
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow: 0 24px 60px -12px rgb(26 24 23 / 28%);
+  color: var(--ink);
+}
+
+.q-dialog .q-card__section + .q-card__section {
+  border-top: 1px solid var(--line-faint);
+}
+
+.q-dialog .q-card__actions {
+  padding: 12px 16px;
+  border-top: 1px solid var(--line);
+}
+
+.q-menu {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 14px 40px rgb(26 24 23 / 14%);
+}
+
+.q-menu .q-item {
+  min-height: 44px;
+  margin: 0 6px;
+  border-radius: 10px;
+  font-weight: 500;
+}
+
+.q-menu .q-item--active,
+.q-menu .q-item.q-router-link--active {
+  background: var(--soft-red);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.q-menu .q-item:hover:not(.q-item--active) {
+  background: var(--paper);
+}
+
+.q-tooltip {
+  border-radius: 8px;
+  background: var(--ink);
+  font-size: 12px;
+}
+
+.q-notification {
+  border-radius: 12px;
+  font-weight: 600;
+}
+
+/* Tablas (QTable) */
+.q-table__container {
+  color: var(--ink);
+}
+
+.q-table thead th {
+  background: var(--paper);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.q-table thead tr,
+.q-table tbody td {
+  border-color: var(--line-faint);
+}
+
+.q-table thead tr {
+  border-bottom: 1px solid var(--line);
+}
+
+.q-table tbody tr:hover td {
+  background: var(--brand-tint);
+}
+
+.q-table__bottom {
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+}
+
+/* Checkbox / toggle / spinner con el rojo de marca */
+.q-checkbox__inner--truthy,
+.q-toggle__inner--truthy {
+  color: var(--brand);
+}
+
+/* Avisos de la app */
+.feedback-toast {
+  top: max(16px, calc(env(safe-area-inset-top) + 8px));
+  bottom: auto;
+  min-height: 44px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--ok);
+  color: #fff;
+  box-shadow: 0 12px 30px rgb(26 24 23 / 22%);
+}
+
+.feedback-toast svg {
+  color: #fff;
+}
+
+.feedback-toast--error {
+  background: var(--brand-dark);
+  color: #fff;
+}
+
+.feedback-toast--error svg {
+  color: #fff;
+}
+
+/* Menú lateral móvil (q-drawer) */
+.q-drawer.mobile-drawer {
+  width: min(86vw, 340px) !important;
+  border-radius: 0 24px 24px 0;
+  background: #fff;
+  box-shadow: 0 24px 60px rgb(26 24 23 / 30%);
+}

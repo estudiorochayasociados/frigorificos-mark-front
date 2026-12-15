@@ -32,17 +32,36 @@
           </button>
         </nav>
 
+        <q-select
+          v-if="isNew"
+          v-model="selectedCustomer"
+          :options="filteredCustomers"
+          :option-label="customerLabel"
+          option-value="codigo"
+          label="Cliente SAP"
+          outlined
+          dense
+          use-input
+          input-debounce="150"
+          emit-value
+          map-options
+          class="q-mb-md"
+          @filter="filterCustomers"
+        />
         <ProductionIngresoStep
           v-if="currentStep === 'ingreso'"
           :production-id="activeProduction.id"
           :active-trucks="activeTrucks"
-          :active-totals="activeTotals"
           :readonly="isReadOnly"
+          :selection-locked="Boolean(activeProduction.entryConfirmedAt)"
+          :confirming="confirmingEntry"
           :number="number"
           :birds-for="birdsFor"
           :confiscations-for="confiscationsFor"
           :available-for-truck="availableForTruck"
           :truck-use-order="truckUseOrder"
+          :surplus-available="surplusAvailable"
+          :surplus-details="surplusDetails"
           @confirm="confirmEntry"
           @edit-truck="goToTruckEntry"
         />
@@ -50,10 +69,14 @@
         <ProductionCargaStep
           v-if="currentStep === 'carga'"
           :production="activeProduction"
+          :active-trucks="activeTrucks"
+          :busy="sendingSapOrder"
           :number="number"
           :percentage="percentage"
           :total-boxes="totalBoxes"
           :yield-summary="yieldSummary"
+          :surplus-available="surplusAvailable"
+          :surplus-details="surplusDetails"
           @confirm-output="confirmOutput"
           @reset-output-birds="resetOutputBirds"
           @update-output-b-boxes="updateOutputBBoxes"
@@ -66,18 +89,32 @@
           v-if="currentStep === 'cierre'"
           :production="activeProduction"
           :active-totals="activeTotals"
+          :active-trucks="activeTrucks"
           :produced-outputs="producedOutputs"
           :produced-outputs-b="producedOutputsB"
           :produced-outputs-b-trozado="producedOutputsBTrozado"
-          :selected-consumption="selectedConsumption"
+          :has-sap-receipts="hasSapReceipts"
+          :sending-sap-order="sendingSapOrder"
           :yield-summary="yieldSummary"
           :number="number"
           :percentage="percentage"
           :total-boxes="totalBoxes"
           @close-production="closeProduction"
           @update-finished="updateFinished"
+          @update-allocation="activeProduction.lotAllocation = $event"
         />
       </template>
+
+      <div
+        v-else-if="loading"
+        class="production-skeleton"
+        role="status"
+        aria-label="Cargando producción"
+      >
+        <q-skeleton type="rect" class="production-skeleton-header" />
+        <q-skeleton type="rect" class="production-skeleton-steps" />
+        <q-skeleton type="rect" class="production-skeleton-card" />
+      </div>
 
       <section v-else class="data-card production-empty">
         <Truck :size="36" />
@@ -87,30 +124,45 @@
       </section>
     </div>
 
-    <div v-if="feedback.message" :class="['feedback-toast', `feedback-toast--${feedback.type}`]">
+    <div
+      v-if="feedback.message"
+      :class="['feedback-toast', `feedback-toast--${feedback.type}`]"
+      :role="feedback.type === 'error' ? 'alert' : 'status'"
+    >
       <AlertCircle v-if="feedback.type === 'error'" :size="19" />
       <CheckCircle2 v-else :size="19" />
       <span>{{ feedback.message }}</span>
+      <button
+        type="button"
+        class="feedback-dismiss"
+        aria-label="Cerrar aviso"
+        @click="clearFeedback"
+      >
+        <X :size="16" />
+      </button>
     </div>
   </q-page>
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, onScopeDispose, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import ProductionCargaStep from '@/components/zona2/ProductionCargaStep.vue'
 import ProductionCierreStep from '@/components/zona2/ProductionCierreStep.vue'
 import ProductionIngresoStep from '@/components/zona2/ProductionIngresoStep.vue'
 import { useCamiones } from '@/composables/useCamiones'
 import {
-  listarProducciones,
   obtenerProduccion,
+  listarClientesSap,
+  listarMateriaPrimaSap,
+  obtenerSobrantes,
+  crearProduccion,
   confirmarIngreso,
   confirmarProduccion,
   cerrarProduccion,
 } from '@/api/producciones'
 import { dateFromQuery, todayIsoDate } from '@/utils/date'
-import { AlertCircle, ArrowLeft, CheckCircle2, Truck } from '@lucide/vue'
+import { AlertCircle, ArrowLeft, CheckCircle2, Truck, X } from '@lucide/vue'
 import {
   calcularRindeProduccion,
   consumedByTruck,
@@ -128,22 +180,76 @@ const { camiones: trucks, obtenerCamion } = useCamiones()
 const productions = ref([])
 const selectedDate = ref(dateFromQuery(route.query.date, today))
 const feedback = reactive({ message: '', type: 'success' })
+const sendingSapOrder = ref(false)
+const confirmingEntry = ref(false)
+const loading = ref(true)
+const isNew = computed(() => route.query.new === '1')
+const customers = ref([])
+const filteredCustomers = ref([])
+const selectedCustomer = ref(null)
+watch(selectedCustomer, (customer) => {
+  if (customer && feedback.message === 'Seleccioná el cliente SAP.') clearFeedback()
+})
+watch(() => route.fullPath, clearFeedback)
+const surplusAvailable = ref(0)
+const surplusDetails = ref([])
+
+function customerLabel(customer) {
+  return customer ? `${customer.nombre} (${customer.codigo})` : ''
+}
+function filterCustomers(value, update) {
+  update(() => {
+    const query = value.toLocaleLowerCase('es')
+    filteredCustomers.value = customers.value.filter((customer) =>
+      customerLabel(customer).toLocaleLowerCase('es').includes(query),
+    )
+  })
+}
 
 onMounted(async () => {
   try {
-    const disponibles = await listarProducciones(selectedDate.value)
-    productions.value = disponibles.map(productionViewModel)
-    if (!activeProduction.value && route.query.id) {
-      const production = await obtenerProduccion(route.query.id)
-      productions.value = [productionViewModel(production)]
+    if (isNew.value) {
+      const range = { desde: selectedDate.value, hasta: selectedDate.value }
+      const [receipts, clients, surplus] = await Promise.all([
+        listarMateriaPrimaSap(range),
+        listarClientesSap(),
+        obtenerSobrantes(selectedDate.value),
+      ])
+      surplusAvailable.value = surplus.available
+      surplusDetails.value = surplus.details || []
+      const available = receipts
+      customers.value = clients
+      filteredCustomers.value = clients
+      productions.value = [
+        productionViewModel({
+          id: '',
+          status: 'in_process',
+          context: { date: selectedDate.value, brand: {} },
+          entries: available.map((receipt, index) => ({
+            truckId: receipt.id,
+            order: index + 1,
+            sapReceipt: receipt,
+          })),
+          outputs: [],
+          finished: {},
+        }),
+      ]
+      return
     }
+    if (!route.query.id) return
+    const production = await obtenerProduccion(route.query.id)
+    surplusAvailable.value = production.surplusAvailable || 0
+    surplusDetails.value = production.surplusDetails || []
     trucks.value = await Promise.all(
-      (activeProduction.value?.entries || [])
+      (production.entries || [])
         .filter(({ sapReceipt }) => !sapReceipt)
         .map(({ truckId }) => obtenerCamion(truckId)),
     )
+    replaceProduction(production)
   } catch (error) {
     showFeedback(error.message, 'error')
+  } finally {
+    loading.value = false
   }
 })
 
@@ -154,9 +260,14 @@ const flowSteps = [
 ]
 
 const activeProduction = computed(() =>
-  productions.value.find((production) => production.id === route.query.id),
+  productions.value.find((production) => production.id === (isNew.value ? '' : route.query.id)),
 )
-const activeBrandName = computed(() => activeProduction.value?.context?.brand?.nombre || '-')
+const activeBrandName = computed(
+  () =>
+    activeProduction.value?.context?.customer?.nombre ||
+    activeProduction.value?.context?.brand?.nombre ||
+    'Producción',
+)
 const isReadOnly = computed(() => activeProduction.value?.status === 'completed')
 const currentStep = computed(() => {
   const requested = route.query.step
@@ -180,14 +291,18 @@ const activeTotals = computed(() => ({
   ...totalsFor(activeTrucks.value),
   available: activeTrucks.value.reduce((total, truck) => total + availableForTruck(truck), 0),
 }))
-const selectedConsumption = computed(() =>
-  (activeProduction.value?.entries || []).reduce(
-    (total, entry) => total + Math.max(0, Number(entry.consumedBirds || 0)),
-    0,
+const hasSapReceipts = computed(() =>
+  Boolean(
+    activeProduction.value?.entries.length &&
+    activeProduction.value.entries.every(({ sapReceipt }) => sapReceipt),
   ),
 )
 const producedOutputs = computed(() =>
-  (activeProduction.value?.normalOutputs || []).filter((output) => Number(output.boxes || 0) > 0),
+  (
+    activeProduction.value?.savedNormalOutputs ||
+    activeProduction.value?.normalOutputs ||
+    []
+  ).filter((output) => Number(output.boxes || 0) > 0),
 )
 const producedOutputsB = computed(() =>
   (activeProduction.value?.bOutputs || []).filter((output) => Number(output.boxes || 0) > 0),
@@ -208,6 +323,71 @@ watch(
 )
 
 function productionViewModel(production) {
+  const finished = { ...production.finished }
+  if (production.status !== 'completed' && production.productionConfirmedAt) {
+    const lots = new Set(
+      production.entries.map(({ truckId }) =>
+        truckDataFor(production, truckId)?.comercial?.loteSenasa?.trim(),
+      ),
+    )
+    if (!finished.lot && lots.size === 1) finished.lot = lots.values().next().value || ''
+    finished.manufactureDate ||= new Intl.DateTimeFormat('sv-SE', {
+      timeZone: 'America/Argentina/Buenos_Aires',
+    }).format(new Date())
+    if (!finished.expirationDate) {
+      const [year, month, day] = finished.manufactureDate.split('-').map(Number)
+      const expiration = new Date(Date.UTC(year, month - 1 + 3, 1))
+      const lastDay = new Date(
+        Date.UTC(expiration.getUTCFullYear(), expiration.getUTCMonth() + 1, 0),
+      ).getUTCDate()
+      expiration.setUTCDate(Math.min(day, lastDay))
+      finished.expirationDate = expiration.toISOString().slice(0, 10)
+    }
+  }
+  const entries = production.entries || []
+  const outputBrands = [
+    ...new Set(
+      entries
+        .map(({ sapReceipt }) =>
+          sapReceipt?.comercial?.marcaComercial?.nombre?.trim().toUpperCase(),
+        )
+        .filter(Boolean),
+    ),
+  ]
+  if (entries.length && entries.every(({ sapReceipt }) => sapReceipt)) {
+    const savedOutputs = production.outputs || []
+    const normalOutputs =
+      production.sapCatalog?.map(({ caliber, article, name, unit, brand }) => {
+        const saved = production.outputs?.find(
+          (row) =>
+            row.type === 'normal' &&
+            row.caliber === caliber &&
+            (!row.article || row.article === article),
+        )
+        return {
+          boxes: 0,
+          ...(unit !== 'CAJAS' || !/^\d+$/.test(caliber) ? { birds: 0, birdsManual: true } : {}),
+          ...saved,
+          type: 'normal',
+          caliber,
+          article,
+          name,
+          unit,
+          brand: outputBrands.length === 1 ? outputBrands[0] : brand,
+        }
+      }) ?? savedOutputs.filter(({ type }) => type === 'normal')
+    return {
+      ...production,
+      outputs: normalOutputs,
+      normalOutputs,
+      savedNormalOutputs: savedOutputs.filter(({ type }) => type === 'normal'),
+      bOutputs: savedOutputs.filter(({ type, boxes }) => type === 'b' && boxes > 0),
+      bTrozadoOutputs: savedOutputs.filter(({ type, boxes }) => type === 'b_trozado' && boxes > 0),
+      finished,
+      entries,
+      approvedCalibers: true,
+    }
+  }
   const outputs = [...(production.outputs || [])]
   ;['normal', 'b', 'b_trozado'].forEach((type) => {
     outputRowsByType(outputs, type).forEach((output) => {
@@ -222,7 +402,7 @@ function productionViewModel(production) {
     normalOutputs: outputRowsByType(outputs, 'normal'),
     bOutputs: outputRowsByType(outputs, 'b'),
     bTrozadoOutputs: outputRowsByType(outputs, 'b_trozado'),
-    finished: production.finished || {},
+    finished,
   }
 }
 
@@ -232,23 +412,47 @@ function nextStepFor(production) {
   return 'ingreso'
 }
 
-async function confirmEntry() {
+async function confirmEntry(truckIds) {
   const production = activeProduction.value
-  if (isReadOnly.value) return
+  if (isReadOnly.value || confirmingEntry.value) return
   if (!production || activeTrucks.value.length === 0)
     return showFeedback('No hay camiones asociados a esta producción', 'error')
-  if (production.entryConfirmedAt) return goToStep('carga')
   try {
-    replaceProduction(await confirmarIngreso(production.id))
+    confirmingEntry.value = true
+    if (isNew.value) {
+      if (!selectedCustomer.value) return showFeedback('Seleccioná el cliente SAP.', 'error')
+      const selected = production.entries.filter(({ truckId }) => truckIds.includes(truckId))
+      const created = await crearProduccion({
+        date: selectedDate.value,
+        customerCode: selectedCustomer.value,
+        truckIds: [],
+        sapCodes: selected.map(({ sapReceipt }) => sapReceipt.sapDte.codigo),
+      })
+      replaceProduction(created)
+      await router.replace({
+        path: '/produccion/proceso',
+        query: { id: created.id, step: 'ingreso', date: selectedDate.value },
+      })
+      await confirmarIngreso(created.id, truckIds)
+      replaceProduction(await obtenerProduccion(created.id))
+      goToStep('carga')
+      return
+    }
+    if (!production.entryConfirmedAt) await confirmarIngreso(production.id, truckIds)
+    replaceProduction(await obtenerProduccion(production.id))
     goToStep('carga')
   } catch (error) {
     showFeedback(error.message, 'error')
+  } finally {
+    confirmingEntry.value = false
   }
 }
 
 function updateOutputBoxes(caliber, value) {
   if (isReadOnly.value) return
-  const output = activeProduction.value.normalOutputs.find((item) => item.caliber === caliber)
+  const output = activeProduction.value.normalOutputs.find(
+    (item) => (item.article || item.caliber) === caliber,
+  )
   if (output) output.boxes = value
 }
 
@@ -272,7 +476,7 @@ function updateOutputBirds(type, caliber, value) {
       : type === 'b'
         ? activeProduction.value.bOutputs
         : activeProduction.value.bTrozadoOutputs
-  const output = outputs.find((item) => item.caliber === caliber)
+  const output = outputs.find((item) => (item.article || item.caliber) === caliber)
   if (!output) return
   output.birds = value
   output.birdsManual = true
@@ -286,7 +490,7 @@ function resetOutputBirds(type, caliber) {
       : type === 'b'
         ? activeProduction.value.bOutputs
         : activeProduction.value.bTrozadoOutputs
-  const output = outputs.find((item) => item.caliber === caliber)
+  const output = outputs.find((item) => (item.article || item.caliber) === caliber)
   if (!output) return
   delete output.birds
   output.birdsManual = false
@@ -299,7 +503,7 @@ function updateFinished(field, value) {
 
 async function confirmOutput() {
   const production = activeProduction.value
-  if (isReadOnly.value) return
+  if (isReadOnly.value || sendingSapOrder.value || production.sapOrders?.length) return
   const invalidOutput = production.normalOutputs.some(
     (output) => !Number.isInteger(Number(output.boxes)) || Number(output.boxes) < 0,
   )
@@ -324,16 +528,22 @@ async function confirmOutput() {
   )
   if (invalidBirdAdjustment)
     return showFeedback('Las aves ajustadas deben ser números enteros positivos', 'error')
-  if (totalBoxes(production.normalOutputs) <= 0)
+  if (totalBoxes(production.outputs) <= 0)
     return showFeedback('Ingresa al menos una caja producida', 'error')
   try {
+    sendingSapOrder.value = true
     const updated = await confirmarProduccion(production.id, {
       outputs: production.outputs.filter(hasBoxes).map(outputPayload),
+      syncSap: true,
     })
+    surplusAvailable.value = updated.surplusAvailable || 0
+    surplusDetails.value = updated.surplusDetails || []
     replaceProduction(updated)
     goToStep('cierre')
   } catch (error) {
     showFeedback(error.message, 'error')
+  } finally {
+    sendingSapOrder.value = false
   }
 }
 
@@ -342,6 +552,7 @@ function outputPayload(output) {
     type: output.type,
     caliber: output.caliber,
     boxes: Number(output.boxes || 0),
+    ...(output.article ? { article: output.article } : {}),
     ...(output.birdsManual ? { birds: Number(output.birds || 0), birdsManual: true } : {}),
   }
 }
@@ -352,24 +563,45 @@ function hasBoxes(output) {
 
 async function closeProduction() {
   const production = activeProduction.value
-  if (isReadOnly.value) return
+  if (sendingSapOrder.value) return
+  const syncSap =
+    production.entries.length > 0 && production.entries.every(({ sapReceipt }) => sapReceipt)
+  if (
+    isReadOnly.value &&
+    (!syncSap ||
+      (production.sapOrders?.length && production.sapOrders.every(({ closedAt }) => closedAt)))
+  )
+    return
   const finished = production.finished
   if (
     !production.entryConfirmedAt ||
     !production.productionConfirmedAt ||
-    totalBoxes(production.normalOutputs) <= 0
+    totalBoxes(production.outputs) <= 0
   )
     return showFeedback('Completa todas las etapas antes de cerrar la producción', 'error')
   if (!finished.lot || !finished.manufactureDate || !finished.expirationDate)
     return showFeedback('Completa lote y fechas antes de cerrar', 'error')
   if (finished.expirationDate < finished.manufactureDate)
     return showFeedback('El vencimiento debe ser posterior a la fabricación', 'error')
-  if (production.status === 'completed') return
   try {
-    await cerrarProduccion(production.id, { finished })
-    goToDashboard()
+    sendingSapOrder.value = true
+    const closed = await cerrarProduccion(production.id, {
+      finished,
+      syncSap,
+      lotAllocation: production.lotAllocation,
+    })
+    replaceProduction(closed)
+    if (syncSap) showFeedback('Producción cerrada en SAP.')
+    else goToDashboard()
   } catch (error) {
     showFeedback(error.message, 'error')
+    try {
+      replaceProduction(await obtenerProduccion(production.id))
+    } catch {
+      // Conservar el mensaje del paso fallido si tampoco se puede refrescar el estado.
+    }
+  } finally {
+    sendingSapOrder.value = false
   }
 }
 
@@ -427,7 +659,11 @@ function truckDataFor(production, truckId) {
 }
 
 function availableForTruck(truck) {
-  return Math.max(0, truckAvailableBirds(truck) - Number(priorConsumption.value[truck.id] || 0))
+  return Math.max(
+    0,
+    Number(truck.saldoDisponible ?? truckAvailableBirds(truck)) -
+      Number(priorConsumption.value[truck.id] || 0),
+  )
 }
 
 function truckUseOrder(truckId) {
@@ -477,12 +713,20 @@ function percentage(value) {
     : value.toLocaleString('es-AR', { style: 'percent', minimumFractionDigits: 2 })
 }
 
+let feedbackTimer
+function clearFeedback() {
+  window.clearTimeout(feedbackTimer)
+  feedback.message = ''
+}
+onScopeDispose(clearFeedback)
 function showFeedback(message, type = 'success') {
+  window.clearTimeout(feedbackTimer)
   feedback.message = message
   feedback.type = type
-  window.setTimeout(() => {
-    feedback.message = ''
-  }, 3000)
+  if (type === 'success')
+    feedbackTimer = window.setTimeout(() => {
+      feedback.message = ''
+    }, 3000)
 }
 </script>
 

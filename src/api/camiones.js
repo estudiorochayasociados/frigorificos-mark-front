@@ -9,6 +9,10 @@ export function obtenerCamion(id) {
   return apiRequest(`/camiones/${encodeURIComponent(id)}`)
 }
 
+export function listarOrdenesCompra(proveedor, signal) {
+  return apiRequest('/camiones/ordenes-compra?' + new URLSearchParams({ proveedor }), { signal })
+}
+
 export function listarProveedoresPollo() {
   return apiRequest('/camiones/proveedores-pollo')
 }
@@ -65,6 +69,7 @@ function truckPayload(datos) {
     comercial: {
       loteSenasa: datos.comercial?.loteSenasa,
       documentos: { ...datos.comercial?.documentos },
+      ordenCompra: datos.comercial?.ordenCompra,
       marcaComercial: datos.comercial?.marcaComercialId,
       proveedorPollo: datos.comercial?.proveedorPollo
         ? { codigo: datos.comercial.proveedorPollo.codigo }

@@ -8,18 +8,34 @@
       >
         <template #title-aside>
           <span v-if="remito?.vinculadoEn" class="status-pill status-success">
-            Remito SAP · {{ remito.docNum }}
+            {{ numeroRemitoIngreso ? 'Remito · ' + numeroRemitoIngreso : 'Remito vinculado' }}
           </span>
           <span v-else-if="remito?.recepcionConfirmadaEn" class="status-pill status-warning">
             {{ remito.docEntry ? 'Vínculo del remito pendiente' : 'Remito SAP pendiente' }}
           </span>
         </template>
         <template #actions>
-          <button class="secondary-action" type="button" :disabled="guardando" @click="volver">
-            <X :size="18" /> Cerrar
+          <button
+            aria-label="Cerrar"
+            class="secondary-action"
+            type="button"
+            :disabled="guardando"
+            @click="volver"
+          >
+            <X :size="18" /> <span class="action-label">Cerrar</span>
           </button>
         </template>
       </PageHeader>
+
+      <TruckSteps
+        v-if="camion"
+        current="remito"
+        :id="String(route.params.id)"
+        via1
+        :faena-done="truckStatusKey(camion) === 'faeneado'"
+        :dte-sent="Boolean(camion.sapDte?.enviadoEn)"
+        :remito-done="Boolean(remito?.vinculadoEn)"
+      />
 
       <p v-if="cargando" role="status">Cargando camión…</p>
       <div v-else-if="!camion && error" role="alert">
@@ -44,6 +60,14 @@
               <q-input
                 :model-value="camion.comercial.documentos?.dte"
                 label="Número de DTE"
+                readonly
+                outlined
+                dense
+              />
+              <q-input
+                v-if="camion.comercial.ordenCompra?.docEntry"
+                :model-value="camion.comercial.ordenCompra.docNum ? 'OC ' + camion.comercial.ordenCompra.docNum : 'Vinculada'"
+                label="Orden de compra"
                 readonly
                 outlined
                 dense
@@ -75,6 +99,18 @@
               <div><h3>Recepción y envío a SAP</h3></div>
             </div>
             <div v-if="linea" class="form-grid form-grid--dialog q-mb-md">
+              <q-select
+                v-model="articulo"
+                :options="opcionesProducto"
+                emit-value
+                map-options
+                :readonly="Boolean(remito?.docEntry || remito?.altaIncierta)"
+                :disable="guardando"
+                label="Tipo de producto (ItemCode)"
+                outlined
+                dense
+                @update:model-value="precio = ''"
+              />
               <q-input
                 v-for="campo in camposLinea"
                 :key="campo.label"
@@ -102,21 +138,18 @@
               />
             </div>
             <p v-if="remito?.vinculadoEn">
-              El remito {{ remito.docNum }} está vinculado al DTE en SAP.
+              El remito está vinculado al DTE en SAP.
             </p>
             <p v-else-if="!habilitado">
               El remito requiere un camión de Vía 1 con el DTE enviado a SAP.
             </p>
             <p v-else-if="remito?.docEntry">
-              El remito {{ remito.docNum }} ya está creado en SAP. Falta vincularlo al DTE.
+              El remito ya está creado en SAP. Falta vincularlo al DTE.
             </p>
             <p v-else-if="remito?.altaIncierta">
               El alta anterior quedó pendiente. Podés consultar SAP para recuperar el remito.
             </p>
             <template v-else>
-              <p>
-                Confirmá el punto de venta y el precio del remito para agregar la carga al stock.
-              </p>
               <q-input
                 v-if="datosSap"
                 v-model.trim="puntoVenta"
@@ -133,7 +166,15 @@
                 min="0"
                 step="any"
                 label="Precio unitario neto (UnitPrice)"
-                hint="Si queda vacío, SAP usa el último precio de compra."
+                :hint="
+                  articulo !== linea?.ItemCode
+                    ? 'Ingresá el precio del producto seleccionado.'
+                    : datosSap?.priceWarning ||
+                  (datosSap?.lastPurchasePrice
+                    ? `Último precio de compra SAP · ${datosSap.lastPurchasePrice.currency} · ${datosSap.lastPurchasePrice.date}`
+                    : 'Ingresá el precio unitario neto.')
+                "
+                :rules="articulo !== linea?.ItemCode ? [validarPrecioProducto] : []"
                 :disable="guardando"
                 outlined
                 dense
@@ -165,8 +206,9 @@ import { computed, ref, watch } from 'vue'
 import { Save, X } from '@lucide/vue'
 import { useRoute, useRouter } from 'vue-router'
 import PageHeader from '@/components/PageHeader.vue'
+import TruckSteps from '@/components/TruckSteps.vue'
 import { generarRemito, obtenerCamion, previsualizarRemito } from '@/api/camiones'
-import { truckClassificationKey } from '@/utils/balanza'
+import { truckClassificationKey, truckStatusKey } from '@/utils/balanza'
 
 const route = useRoute()
 const router = useRouter()
@@ -175,13 +217,18 @@ const error = ref('')
 const cargando = ref(true)
 const guardando = ref(false)
 const precio = ref('')
+const articulo = ref('')
 const puntoVenta = ref('')
 const datosSap = ref(null)
 const cargandoDatosSap = ref(false)
 const errorDatosSap = ref('')
 const remito = computed(() => camion.value?.sapRemito)
+const numeroRemitoIngreso = computed(() => camion.value?.comercial?.documentos?.remito?.trim())
 const linea = computed(() => datosSap.value?.DocumentLines[0])
-const tipoProducto = { 10000: 'Pollo vivo propio', 10001: 'Pollo vivo de terceros' }
+const opcionesProducto = [
+  { value: '10000', label: 'Pollo vivo propio (10000)' },
+  { value: '10001', label: 'Pollo vivo de terceros (10001)' },
+]
 const camposDocumento = computed(() => {
   if (!datosSap.value) return []
   const { CardCode, DocDate, TaxDate, NumAtCard, Comments } = datosSap.value
@@ -201,13 +248,9 @@ const camposDocumento = computed(() => {
   ]
 })
 const camposLinea = computed(() => {
-  const { ItemCode, WarehouseCode, Quantity, U_C_KG, BatchNumbers } = linea.value
+  const { WarehouseCode, Quantity, U_C_KG, BatchNumbers } = linea.value
   const [lote] = BatchNumbers
   return [
-    {
-      label: 'Tipo de producto (ItemCode)',
-      valor: tipoProducto[ItemCode] ? `${tipoProducto[ItemCode]} (${ItemCode})` : ItemCode,
-    },
     { label: 'Almacén (WarehouseCode)', valor: WarehouseCode },
     { label: 'Aves de origen (Quantity)', valor: Quantity },
     { label: 'Kilos netos de planta (U_C_KG)', valor: U_C_KG },
@@ -225,6 +268,11 @@ const accion = computed(() => {
   return 'Confirmar y generar'
 })
 
+function validarPrecioProducto(valor) {
+  return (valor !== null && valor !== '' && Number.isFinite(Number(valor)) && Number(valor) >= 0) ||
+    'Ingresá el precio del producto seleccionado.'
+}
+
 function validarPuntoVenta(valor) {
   return (valor && valor.length <= 5) || 'El punto de venta debe tener entre 1 y 5 caracteres.'
 }
@@ -232,6 +280,7 @@ function validarPuntoVenta(valor) {
 async function cargarCamion() {
   const id = route.params.id
   camion.value = null
+  articulo.value = ''
   precio.value = ''
   puntoVenta.value = ''
   datosSap.value = null
@@ -259,7 +308,13 @@ async function cargarDatosSap() {
   try {
     const registro = await previsualizarRemito(id)
     if (camion.value?.id === id) {
-      if (!datosSap.value) puntoVenta.value = registro.PointOfIssueCode ?? ''
+      if (!datosSap.value) {
+        puntoVenta.value = registro.PointOfIssueCode ?? ''
+        precio.value = registro.DocumentLines?.[0]?.UnitPrice ?? ''
+      }
+      if (!datosSap.value || remito.value?.docEntry || remito.value?.altaIncierta) {
+        articulo.value = registro.DocumentLines?.[0]?.ItemCode ?? ''
+      }
       datosSap.value = registro
     }
   } catch (exception) {
@@ -281,6 +336,7 @@ async function guardarRemito() {
     : {
         recepcionConfirmada: true,
         puntoVenta: puntoVenta.value,
+        articulo: articulo.value,
         precioUnitarioNeto:
           precio.value == null || precio.value === '' ? null : Number(precio.value),
       }

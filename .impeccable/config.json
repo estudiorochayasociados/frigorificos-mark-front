@@ -1,0 +1,14 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "geist",
+        "createdAt": "2026-12-11T13:14:50.665Z",
+        "reason": "Geist is the brand typeface of mark-comercial-front; the task is to match that project's look exactly (user asked to keep both apps visually identical)"
+      }
+    ]
+  }
+}

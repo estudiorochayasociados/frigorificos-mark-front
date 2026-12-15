@@ -1,8 +1,60 @@
 # Estado del frontend
 
-Actualizado el 7 de diciembre de 2026. Base revisada `69679e1`. Cambios locales sin desplegar.
+Actualizado el 14 de diciembre de 2026. Cambios locales sin desplegar.
 
 ## Correcciones realizadas
+
+- Zona 1: selector opcional de OC y línea según proveedor. Guarda la referencia para el remito. Pendiente validar el flujo en la app.
+
+- Marcas comerciales queda como listado de consulta. Se retiraron el alta, la edición y la eliminación de la pantalla. La sincronización en Balanza conserva su flujo.
+
+- Precio del remito: usa el último precio interno de SAP; editable y con fecha/moneda de referencia. Si no está registrado, informa y admite carga manual. Se eliminó la fuente basada en remitos.
+
+- Verificado desde la app en MARK TST: orden 32393 cerrada, emisión 705346 por 1770 aves (1000 del DTE 99121401, 364 del 99121402 y 406 del 99121403), recibo 704951 por 365 cajas en almacén 04. SAP conserva DTE y lote por partida, incluidos orígenes con SENASA repetido. Reparto automático sin campos manuales.
+
+- Cierre ya no pide distribución manual: el backend reparte las cajas proporcionalmente al consumo de aves de cada lote, con redondeo entero determinista. Formato y ESLint aprobados; siete pruebas backend aprobadas.
+
+- Ingreso y Producción muestran un icono de información junto al saldo de sobrantes con cantidad, marca, DTE, remito y lote de cada origen. Formato, ESLint y pruebas de saldo aprobados.
+
+- Sobrantes: se retiraron las advertencias de bloqueo y el texto explicativo de Producción. Cierre incluye los lotes de los sobrantes en la distribución. Prettier y ESLint aprobados; pendiente prueba visual y cierre real mixto en MARK TST.
+
+- Balanza muestra en la acción de remito el número cargado en Ingreso; el campo se llama «Remito». La clave interna de SAP se conserva para la vinculación.
+
+- Cierre propone vencimiento a tres meses calendario de fabricación cuando está vacío, ajustando al último día del mes si corresponde. El dato sigue editable y conserva fechas guardadas.
+
+- Zona 2: los avisos se limpian al cambiar de etapa y el aviso de cliente faltante desaparece al seleccionarlo. Los errores también pueden cerrarse manualmente; ESLint y formato verificados para la vista.
+
+- Zona 2, cambios locales: se quitó el selector de marca de salida; los artículos corresponden a las marcas de los DTE elegidos. Producción muestra el saldo global de sobrantes del día y las aves disponibles de los DTE. Si se usan sobrantes, el cierre en SAP queda pendiente de definir el lote de origen.
+
+- El listado de Zona 2 usa las recepciones guardadas en cada producción y ya no consulta recepciones nuevas en SAP; el alta las sigue consultando al seleccionar camiones.
+
+- Zona 2: Producción agrupa artículos por marca de los DTE y muestra aves usadas y disponibles, sumadas entre camiones de la misma marca. Pasa ESLint y build local; queda pendiente verificar visualmente en la app.
+
+- El alta de Zona 2 abre Ingreso con selección de cliente y camiones. La producción se crea al continuar, con los ingresos seleccionados.
+
+- El botón Nueva producción se integró al encabezado. El listado muestra el cliente o marca registrados y una referencia de orden SAP o DTE para distinguir las filas.
+
+- En curso: listado por producción, alta con cliente y DTE seleccionados y reparto de salidas por lote. Pendiente verificación visual y funcional del flujo mixto en MARK TST.
+
+- Zona 2 volvió al agrupamiento por marca y conserva la selección múltiple de camiones. Balance de masa y Zona 3 se ocultaron en la navegación. El botón único de Cierre ocupa el ancho disponible en móvil.
+
+- Zona 2 permite seleccionar camiones antes de confirmar Ingreso y muestra los totales de la selección. Cierre ofrece un solo envío a SAP con reintento y detalle de errores.
+
+- Zona 2 Vía 1 conserva el catálogo SAP al editar una producción confirmada. El cierre muestra los códigos guardados y omite las categorías sin producción.
+
+- Zona 2: el cierre precarga fabricación con la fecha de Argentina y el lote cuando todos los ingresos traen el mismo SENASA.
+
+- Zona 2: la carga de Vía 1 muestra los calibres en cajas disponibles en SAP para la marca de la producción.
+
+- La carga pendiente de Don Domingo muestra los calibres normales aprobados 5, 6 y 10, con sus códigos SAP. Se mantiene la visualización de producciones históricas confirmadas.
+
+- Las tarjetas de Cierre en mobile agrupan las salidas por tipo y muestran sus totales en filas completas.
+
+- El recibo de producción permite editar el almacén de destino propuesto desde cada línea de la orden SAP.
+
+- Cierre de Zona 2 permite crear y liberar la orden, emitir materia prima, registrar las cantidades reales de producto terminado y cerrar la orden en SAP. Los números figuran junto al lote en la misma tarjeta de Cierre.
+
+- Zona 2 distingue el cierre local de los movimientos pendientes en SAP. Ingreso conserva la verificación manual y la confirmación vuelve a validar contra SAP. Producción admite cerrar con cajas B o B trozado aunque no se hayan cargado cajas normales. Los componentes modificados pasaron compilación de Vue, ESLint y Prettier. Vite no resolvió `sass-embedded` en el build completo de este entorno.
 
 - Producciones del día muestra las producciones guardadas y los camiones locales mientras consulta nuevas recepciones en SAP en segundo plano.
 
@@ -67,6 +119,10 @@ Actualizado el 7 de diciembre de 2026. Base revisada `69679e1`. Cambios locales 
 - Se retiraron las vistas inactivas y los estilos exclusivos del historial de Producción y Balance de Masa. Producción ya no consulta balances. Las rutas activas siguen usando sus propios datos.
 - El contrato vive en `../backend/docs/openapi.yaml`. El cliente envía `camionIds` para el orden de Balanza y `subproductosKg` al guardar un balance. El backend sigue devolviendo `subproductsKg` en la lectura.
 
+- Rediseño visual alineado a `mark-comercial-front` (solo estética, sin cambios de lógica ni de API): tokens de marca en `foundations`/`quasar.variables`, capa `src/css/styles/_brand.scss` para campos, botones, diálogos, menús y tablas de Quasar, login dividido y sidebar fijo en escritorio con menú lateral y encabezado en móvil. Sin tab bar inferior.
+
+- Zona 1 (Balanza) rediseñada a nivel UX sin tocar cálculos ni contrato con el backend: encabezado de pasos Ingreso, Faena y Remito (`TruckSteps`), alertas inline de SAP (`TruckAlert`), checklist de datos para SAP en Ingreso, límites de longitud, Enter sin envío, confirmación al salir con cambios (`useLeaveGuard`) y lista con acción principal más menú "⋯". Pendientes de esta línea: estados de carga y confirmación tras guardar, y decisiones de negocio sobre promedio de planta, bruto de faena y valor por defecto de carga propia.
+
 ## Verificaciones
 
 - Zona 2 verificada desde la app con los seis remitos SAP `7088` a `7093`. Las tres producciones de prueba quedaron finalizadas. Se comprobó disponibilidad por lote, cajas normales, B y B trozado, ajuste manual de aves, validación de vencimiento y reapertura del cierre guardado. El cierre aún anuncia alta automática de stock aunque el flujo actual guarda el cierre local.
@@ -77,6 +133,7 @@ Actualizado el 7 de diciembre de 2026. Base revisada `69679e1`. Cambios locales 
 - Desarrollo cargó `.env.dev` y respondió al acceso directo a `/produccion/balance`. El build SPA cargó un `.env.prod` de prueba y compiló fuera del sandbox de Windows. Una URL inválida hizo fallar el build. La configuración de prueba fue retirada.
 - `npm run lint:check` pasó con Prettier y ESLint sobre el frontend completo.
 - Tras retirar las vistas inactivas, el build SPA volvió a pasar. En Chromium con API simulada, Producción abrió su proceso sin consultar balances y Balance de Masa guardó una edición usando el contrato documentado.
+- El build SPA del rediseño visual y de Zona 1 compiló, con ESLint y Prettier en verde. Falta revisión visual en navegador de las pantallas operativas de Zona 1, 2 y 3.
 
 ## Pendientes
 

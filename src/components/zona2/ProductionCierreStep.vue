@@ -3,7 +3,7 @@
     <header class="production-mobile-heading">
       <span>03</span>
       <div>
-        <h2>Cierre y stock</h2>
+        <h2>Cierre de producción</h2>
         <p>Verifica el resumen e identifica el lote terminado.</p>
       </div>
     </header>
@@ -17,21 +17,32 @@
             </div>
             <section class="output-table-group">
               <div class="closure-output-section-title">Cajas normales</div>
-              <div v-for="output in producedOutputs" :key="output.caliber" class="output-table-row">
+              <div
+                v-for="output in producedOutputs"
+                :key="output.article || output.caliber"
+                class="output-table-row"
+              >
                 <strong class="closure-output-quantity">{{ number(output.boxes) }}</strong>
-                <div class="output-calculation">
-                  {{ number(output.boxes) }} cajones de calibre {{ output.caliber }}
+                <div class="output-calculation closure-output-product">
+                  <span>{{ output.name || `Calibre ${output.caliber}` }}</span>
+                  <small v-if="output.article || output.name">
+                    <template v-if="output.name">Calibre {{ output.caliber }}</template>
+                    <template v-if="output.name && output.article"> · </template>
+                    <template v-if="output.article">Código {{ output.article }}</template>
+                  </small>
                 </div>
                 <strong class="closure-output-birds">{{ number(outputBirds(output)) }} aves</strong>
               </div>
-              <div class="output-table-row output-table-row--total">
-                <span>Total</span
-                ><strong>{{ number(totalBoxes(production.normalOutputs)) }} cajones</strong
-                ><strong>{{ number(totalOutputBirds(production.normalOutputs)) }} aves</strong>
+              <div
+                v-if="producedOutputsB.length || producedOutputsBTrozado.length"
+                class="output-table-row output-table-row--total"
+              >
+                <span>Total</span><strong>{{ number(totalBoxes(producedOutputs)) }} cajones</strong
+                ><strong>{{ number(totalOutputBirds(producedOutputs)) }} aves</strong>
               </div>
             </section>
 
-            <section class="output-table-group">
+            <section v-if="producedOutputsB.length" class="output-table-group">
               <div class="closure-output-section-title">Cajas B</div>
               <div
                 v-for="output in producedOutputsB"
@@ -51,7 +62,7 @@
               </div>
             </section>
 
-            <section class="output-table-group">
+            <section v-if="producedOutputsBTrozado.length" class="output-table-group">
               <div class="closure-output-section-title">Cajas B · Pollo trozado</div>
               <div
                 v-for="output in producedOutputsBTrozado"
@@ -76,7 +87,7 @@
                 {{
                   number(
                     totalBoxes([
-                      ...production.normalOutputs,
+                      ...producedOutputs,
                       ...production.bOutputs,
                       ...production.bTrozadoOutputs,
                     ]),
@@ -88,7 +99,7 @@
                 {{
                   number(
                     totalOutputBirds([
-                      ...production.normalOutputs,
+                      ...producedOutputs,
                       ...production.bOutputs,
                       ...production.bTrozadoOutputs,
                     ]),
@@ -138,31 +149,34 @@
           outlined
           dense
           label="Lote"
-          :readonly="production.status === 'completed'"
+          :readonly="sendingSapOrder || production.status === 'completed'"
           @update:model-value="$emit('updateFinished', 'lot', $event)"
         />
         <DateInput
           :model-value="production.finished.manufactureDate"
           label="Fabricación"
-          :readonly="production.status === 'completed'"
+          :readonly="sendingSapOrder || production.status === 'completed'"
           @update:model-value="$emit('updateFinished', 'manufactureDate', $event)"
         />
         <DateInput
           :model-value="production.finished.expirationDate"
           label="Vencimiento"
-          :readonly="production.status === 'completed'"
+          :readonly="sendingSapOrder || production.status === 'completed'"
           @update:model-value="$emit('updateFinished', 'expirationDate', $event)"
         />
+
         <div class="stock-callout">
           <PackageCheck :size="22" />
           <div>
-            <strong>Alta de stock automática</strong
-            ><span
-              >Se generarán {{ number(totalBoxes(production.normalOutputs)) }} cajas normales y
-              {{ number(totalBoxes(production.bOutputs)) }} cajas B y
-              {{ number(totalBoxes(production.bTrozadoOutputs)) }} cajas B de pollo trozado,
-              trazadas al lote {{ production.finished.lot || '-' }}.</span
-            >
+            <strong>{{ statusText }}</strong>
+            <template v-if="hasSapReceipts">
+              <span v-for="order in production.sapOrders" :key="order.docEntry">
+                Orden SAP {{ order.docNum }} · {{ number(order.quantity) }} aves
+                <template v-if="order.issueDocNum"> · Emisión {{ order.issueDocNum }}</template>
+                <template v-if="order.receiptDocNum"> · Recibo {{ order.receiptDocNum }}</template>
+                <template v-if="order.closedAt"> · Cerrada en SAP</template>
+              </span>
+            </template>
           </div>
         </div>
       </div>
@@ -172,11 +186,11 @@
       <button
         class="primary-action"
         type="button"
-        :disabled="production.status === 'completed'"
+        :disabled="sendingSapOrder || finished"
         @click="$emit('closeProduction')"
       >
         <PackageCheck :size="17" />
-        {{ production.status === 'completed' ? 'Producción cerrada' : 'Cerrar producción' }}
+        {{ actionText }}
       </button>
     </div>
   </section>
@@ -185,19 +199,46 @@
 <script setup>
 import DateInput from '@/components/DateInput.vue'
 import { PackageCheck } from '@lucide/vue'
+import { computed } from 'vue'
 import { outputBirds, totalOutputBirds } from '@/utils/production'
 
 defineEmits(['closeProduction', 'updateFinished'])
-defineProps({
+const props = defineProps({
   production: { type: Object, required: true },
+  activeTrucks: { type: Array, required: true },
   activeTotals: { type: Object, required: true },
   producedOutputs: { type: Array, required: true },
   producedOutputsB: { type: Array, required: true },
   producedOutputsBTrozado: { type: Array, required: true },
-  selectedConsumption: { type: Number, required: true },
+  hasSapReceipts: { type: Boolean, required: true },
+  sendingSapOrder: { type: Boolean, required: true },
   yieldSummary: { type: Object, required: true },
   number: { type: Function, required: true },
   percentage: { type: Function, required: true },
   totalBoxes: { type: Function, required: true },
+})
+
+const sapClosed = computed(() =>
+  Boolean(
+    props.production.sapOrders?.length &&
+    props.production.sapOrders.every(({ closedAt }) => closedAt),
+  ),
+)
+const finished = computed(() =>
+  props.hasSapReceipts ? sapClosed.value : props.production.status === 'completed',
+)
+const statusText = computed(() => {
+  if (finished.value) return 'Producción cerrada'
+  if (props.hasSapReceipts && props.production.status === 'completed')
+    return 'Cierre pendiente en SAP'
+  return props.hasSapReceipts ? 'Cierre de producción en SAP' : 'Cierre en MarkApp'
+})
+const actionText = computed(() => {
+  if (props.sendingSapOrder) return 'Procesando cierre…'
+  if (finished.value) return 'Producción cerrada'
+  if (!props.hasSapReceipts) return 'Cerrar producción'
+  return props.production.status === 'completed'
+    ? 'Reintentar cierre en SAP'
+    : 'Cerrar producción en SAP'
 })
 </script>

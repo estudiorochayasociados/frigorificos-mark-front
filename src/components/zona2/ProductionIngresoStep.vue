@@ -4,9 +4,15 @@
       <span>01</span>
       <div>
         <h2>Materia prima</h2>
-        <p>Revisa los ingresos disponibles antes de producir.</p>
       </div>
     </header>
+    <p v-if="!selectionLocked" class="q-mb-sm">
+      Seleccioná los camiones que vas a usar en esta producción.
+    </p>
+    <p class="q-mb-sm">
+      Sobrantes disponibles del día: <strong>{{ number(surplusAvailable) }} aves</strong>
+      <SurplusDetails :details="surplusDetails" />
+    </p>
     <div class="raw-material-compact">
       <div class="raw-material-table">
         <div class="raw-material-table-head">
@@ -25,9 +31,21 @@
           >
             <span data-label="Orden">{{ truckUseOrder(truck.id) }}</span>
             <div class="truck-cell">
-              <span class="truck-avatar"><Truck :size="17" /></span>
+              <span v-if="selectionLocked" class="truck-avatar"><Truck :size="17" /></span>
+              <q-checkbox
+                v-else
+                v-model="selectedIds"
+                :val="truck.id"
+                :disable="confirming"
+                :aria-label="`Usar camión ${truck.vehiculo?.chasis || truckUseOrder(truck.id)}`"
+                dense
+                @click.stop
+              />
               <strong>{{ truck.vehiculo?.chasis || 'Sin patente' }}</strong>
               <small>DTE {{ truck.comercial?.documentos?.dte || '-' }}</small>
+              <small v-if="truck.comercial?.marcaComercial?.nombre">{{
+                truck.comercial.marcaComercial.nombre
+              }}</small>
             </div>
             <span data-label="Vía" :class="['status-pill', truckClassificationClass(truck)]">
               {{ truckClassificationLabel(truck) }}
@@ -45,6 +63,9 @@
                 <template v-if="estadoSap[truck.id].docNum">
                   · {{ estadoSap[truck.id].docNum }}</template
                 >
+              </small>
+              <small v-else-if="truck.origenSap && truck.sapRemito?.docNum">
+                Remito SAP · {{ truck.sapRemito.docNum }}
               </small>
             </div>
             <div data-label="Lote" class="column items-start">
@@ -91,7 +112,7 @@
         </template>
         <div class="raw-material-table-row raw-material-table-row--total">
           <span></span>
-          <strong>Totales</strong>
+          <strong>{{ selectionLocked ? 'Totales' : 'Total seleccionado' }}</strong>
           <span></span><span></span><span></span>
           <strong>{{ number(tableTotals.originBirds) }}</strong>
           <strong>{{ number(tableTotals.plantBirds) }}</strong>
@@ -105,26 +126,27 @@
       </div>
       <dl class="production-entry-total">
         <div>
-          <dt>Camiones</dt>
-          <dd>{{ activeTrucks.length }}</dd>
+          <dt>{{ selectionLocked ? 'Camiones' : 'Seleccionados' }}</dt>
+          <dd>{{ selectedTrucks.length }}</dd>
         </div>
         <div>
           <dt>Aves</dt>
-          <dd>{{ number(activeTotals.birds) }}</dd>
+          <dd>{{ number(tableTotals.plantBirds) }}</dd>
         </div>
         <div>
           <dt>Muertes + decomisos</dt>
-          <dd>{{ number(activeTotals.deaths + activeTotals.confiscations) }}</dd>
+          <dd>{{ number(tableTotals.deaths + tableTotals.confiscations) }}</dd>
         </div>
         <div class="available">
           <dt>Disponibles</dt>
-          <dd>{{ number(activeTotals.available) }}</dd>
+          <dd>{{ number(tableTotals.available) }}</dd>
         </div>
       </dl>
     </div>
     <p v-if="errorSap" class="text-negative q-mt-sm" role="alert">{{ errorSap }}</p>
     <div class="production-stage-actions">
       <button
+        v-if="productionId"
         class="secondary-action"
         type="button"
         :disabled="consultandoSap"
@@ -132,8 +154,19 @@
       >
         {{ consultandoSap ? 'Consultando SAP…' : 'Verificar remitos en SAP' }}
       </button>
-      <button v-if="!readonly" class="primary-action" type="button" @click="$emit('confirm')">
-        Continuar <ArrowRight :size="17" />
+      <button
+        v-if="!readonly"
+        class="primary-action"
+        type="button"
+        :disabled="confirming || !selectedTrucks.length"
+        @click="
+          $emit(
+            'confirm',
+            selectedTrucks.map(({ id }) => id),
+          )
+        "
+      >
+        {{ confirming ? 'Confirmando…' : 'Continuar' }} <ArrowRight :size="17" />
       </button>
     </div>
   </section>
@@ -141,6 +174,7 @@
 
 <script setup>
 import { ArrowRight, ClipboardCheck, FileText, Pencil, Truck } from '@lucide/vue'
+import SurplusDetails from './SurplusDetails.vue'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { verificarIngresoSap } from '@/api/producciones'
 import {
@@ -155,10 +189,13 @@ import { calculateTruckMetrics, formatKg } from '@/utils/truckCalculations'
 const emit = defineEmits(['confirm', 'edit-truck'])
 const expandedTruckId = ref('')
 const props = defineProps({
+  surplusAvailable: { type: Number, default: 0 },
+  surplusDetails: { type: Array, default: () => [] },
   productionId: { type: String, required: true },
   activeTrucks: { type: Array, required: true },
-  activeTotals: { type: Object, required: true },
   readonly: { type: Boolean, default: false },
+  selectionLocked: { type: Boolean, default: false },
+  confirming: { type: Boolean, default: false },
   number: { type: Function, required: true },
   birdsFor: { type: Function, required: true },
   confiscationsFor: { type: Function, required: true },
@@ -166,6 +203,20 @@ const props = defineProps({
   truckUseOrder: { type: Function, required: true },
 })
 const estadoSap = ref({})
+const selectedIds = ref([])
+const selectedTrucks = computed(() =>
+  props.selectionLocked
+    ? props.activeTrucks
+    : props.activeTrucks.filter(({ id }) => selectedIds.value.includes(id)),
+)
+watch(
+  () => props.activeTrucks,
+  (trucks) => {
+    const ids = trucks.map(({ id }) => id)
+    selectedIds.value = ids.length === 1 ? ids : selectedIds.value.filter((id) => ids.includes(id))
+  },
+  { immediate: true },
+)
 const consultandoSap = ref(false)
 const errorSap = ref('')
 let consulta
@@ -202,15 +253,16 @@ async function consultarRecepciones() {
 watch(
   () => props.productionId,
   () => {
+    consulta?.abort()
     estadoSap.value = {}
-    void consultarRecepciones()
+    errorSap.value = ''
+    consultandoSap.value = false
   },
-  { immediate: true },
 )
 onScopeDispose(() => consulta?.abort())
 
 const tableTotals = computed(() =>
-  props.activeTrucks.reduce(
+  selectedTrucks.value.reduce(
     (totals, truck) => {
       const metrics = metricsFor(truck)
       totals.originBirds += Number(truck.aves?.origen || 0)
