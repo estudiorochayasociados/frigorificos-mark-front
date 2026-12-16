@@ -27,7 +27,7 @@
               'raw-material-table-row',
               { 'raw-material-table-row--active': isTruckActionOpen(truck) },
             ]"
-            @click="!readonly && !truck.origenSap && toggleTruckActions(truck)"
+            @click="canEditTrucks && !readonly && !truck.origenSap && toggleTruckActions(truck)"
           >
             <span data-label="Orden">{{ truckUseOrder(truck.id) }}</span>
             <div class="truck-cell">
@@ -90,7 +90,10 @@
               number(availableForTruck(truck))
             }}</strong>
           </div>
-          <div v-if="!readonly && isTruckActionOpen(truck)" class="raw-material-action-row">
+          <div
+            v-if="canEditTrucks && !readonly && isTruckActionOpen(truck)"
+            class="raw-material-action-row"
+          >
             <div class="truck-inline-actions">
               <span>¿Qué querés hacer con este camión?</span>
               <button type="button" @click.stop="editTruck(truck, 1)">
@@ -194,6 +197,7 @@ const props = defineProps({
   productionId: { type: String, required: true },
   activeTrucks: { type: Array, required: true },
   readonly: { type: Boolean, default: false },
+  canEditTrucks: { type: Boolean, default: false },
   selectionLocked: { type: Boolean, default: false },
   confirming: { type: Boolean, default: false },
   number: { type: Function, required: true },

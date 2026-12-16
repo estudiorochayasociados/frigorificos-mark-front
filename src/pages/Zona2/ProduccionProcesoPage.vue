@@ -52,6 +52,7 @@
           v-if="currentStep === 'ingreso'"
           :production-id="activeProduction.id"
           :active-trucks="activeTrucks"
+          :can-edit-trucks="canEditTrucks"
           :readonly="isReadOnly"
           :selection-locked="Boolean(activeProduction.entryConfirmedAt)"
           :confirming="confirmingEntry"
@@ -175,7 +176,9 @@ import {
   truckConfiscations,
 } from '@/utils/production'
 
-const canEditDates = currentAccount()?.rol === 'admin'
+const role = currentAccount()?.rol
+const canEditDates = role === 'admin'
+const canEditTrucks = ['admin', 'operador'].includes(role)
 const route = useRoute()
 const router = useRouter()
 const today = todayIsoDate()
@@ -650,7 +653,7 @@ function goToDashboard() {
 }
 
 function goToTruckEntry({ truck, step }) {
-  if (isReadOnly.value) return
+  if (!canEditTrucks || isReadOnly.value) return
   const destino = { 1: 'balanza-form1', 2: 'balanza-form2', remito: 'balanza-remito' }
   router.push({
     name: destino[step],

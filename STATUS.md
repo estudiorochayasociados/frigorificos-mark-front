@@ -1,6 +1,10 @@
 # Estado del frontend
 
-Actualizado el 14 de diciembre de 2026. Cambios locales sin desplegar.
+Actualizado el 16 de diciembre de 2026. Cambios locales sin desplegar.
+
+## Permisos de Zona 2
+
+- Empaque consulta ingresos de Balanza en Producción y Balance de Masa. Se ocultan las acciones de edición, faena y remito de camiones en el paso Ingreso para ese rol. Formato, ESLint y compilación SPA verificados localmente.
 
 ## Correcciones realizadas
 
